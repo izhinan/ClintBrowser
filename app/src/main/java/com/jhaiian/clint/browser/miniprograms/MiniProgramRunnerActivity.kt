@@ -511,7 +511,7 @@ private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
                                 .navigationBarsPadding()
-                                .padding(end = 20.dp, bottom = 20.dp)
+                                .padding(end = 20.dp, bottom = 24.dp)
                         ) {
                             Icon(
                                 Icons.Filled.ArrowUpward,
