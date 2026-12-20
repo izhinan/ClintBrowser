@@ -40,7 +40,8 @@ class MiniProgramRule private constructor(
     internal val preRule: String,
     internal val headers: Map<String, String>,
     internal val userAgent: String?,
-    internal val sourceJson: String
+    internal val sourceJson: String,
+    private val defaultPlaceholders: Map<String, String> = emptyMap()
 ) {
     /** True when the rule URL has a page placeholder, so more pages may exist. */
     val hasPaging: Boolean get() = urlTemplate.contains("fypage", ignoreCase = true)
@@ -62,6 +63,10 @@ class MiniProgramRule private constructor(
         }
         url = url.replace("fyclass", category?.value.orEmpty(), ignoreCase = true)
         url = url.replace("fypage", page.toString(), ignoreCase = true)
+        // fyarea / fysort / fyyear default to the first declared value.
+        defaultPlaceholders.forEach { (placeholder, value) ->
+            url = url.replace(placeholder, value, ignoreCase = true)
+        }
         return url.replace(" ", "%20")
     }
 
@@ -155,15 +160,35 @@ class MiniProgramRule private constructor(
             val categories = names.mapIndexed { index, name ->
                 MiniProgramCategory(name, values.getOrNull(index).orEmpty())
             }
+            // Address options: https://site/list;{"headers":{...}}
+            var urlTemplate = url
+            val headers = parseHeaders(json).toMutableMap()
+            val optionsAt = url.indexOf(";{")
+            if (optionsAt > 0) {
+                val options = runCatching {
+                    JSONObject(url.substring(optionsAt + 1))
+                }.getOrNull()
+                options?.optJSONObject("headers")?.let { obj ->
+                    obj.keys().forEach { key -> headers[key] = obj.optString(key) }
+                }
+                urlTemplate = url.substring(0, optionsAt)
+            }
+            fun firstValue(field: String): String =
+                json.optString(field).split('&').firstOrNull()?.trim().orEmpty()
             return MiniProgramRule(
                 title = json.optString("title").trim(),
-                urlTemplate = url,
+                urlTemplate = urlTemplate,
                 categories = categories,
                 findRule = findRule,
                 preRule = json.optString("preRule").trim(),
-                headers = parseHeaders(json),
+                headers = headers,
                 userAgent = resolveUserAgent(json.optString("ua").trim()),
-                sourceJson = source
+                sourceJson = source,
+                defaultPlaceholders = mapOf(
+                    "fyarea" to firstValue("area_url"),
+                    "fysort" to firstValue("sort_url"),
+                    "fyyear" to firstValue("year_url")
+                )
             )
         }
 

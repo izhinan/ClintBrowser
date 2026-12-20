@@ -178,6 +178,66 @@ class MiniProgramJsRuntime(
             }
             function rc(url) { return require(url); }
             function getUaObject() { return __bridge.getUaObject(); }
+            function writeFile(path, content) {
+                return __bridge.writeFile(String(path), String(content)) === 'true';
+            }
+            function readFile(path) { return __bridge.readFile(String(path)); }
+            function saveFile(path, content) { return writeFile(path, content); }
+            function deleteFile(path) {
+                return __bridge.deleteFile(String(path)) === 'true';
+            }
+            function exist(path) { return __bridge.fileExist(String(path)) === 'true'; }
+            function getPath(path) { return __bridge.getPath(String(path || '')); }
+            function aesEncode(data, key, iv) {
+                return __bridge.aesEncode(String(data), String(key), iv ? String(iv) : '');
+            }
+            function aesDecode(data, key, iv) {
+                return __bridge.aesDecode(String(data), String(key), iv ? String(iv) : '');
+            }
+            function updateItem(id, data) {
+                __bridge.updateItem(String(id), JSON.stringify(data || {}));
+            }
+            function addItemAfter(id, data) {
+                __bridge.addItemAfter(String(id), JSON.stringify(data || []));
+            }
+            function addItemBefore(id, data) {
+                __bridge.addItemBefore(String(id), JSON.stringify(data || []));
+            }
+            function deleteItem(id) { __bridge.deleteItem(String(id)); }
+            function batchFetch(params) {
+                var out = [];
+                (params || []).forEach(function(p) {
+                    if (typeof p === 'string') out.push(request(p));
+                    else out.push(request(p.url, p.options || p));
+                });
+                return out;
+            }
+            function bf(params) { return batchFetch(params); }
+            function fetchCache(url, options) {
+                var key = 'fc:' + url;
+                var cached = getVar(key, '');
+                if (cached) return cached;
+                var result = request(url, options);
+                putVar(key, result);
+                return result;
+            }
+            function fc(url, options) { return fetchCache(url, options); }
+            function confirm(msg) { log(msg); return true; }
+            function showLoading(msg) { log(msg || 'loading'); }
+            function hideLoading() {}
+            function refresh() {}
+            function back() {}
+            function copy(text) { log(text); }
+            function saveImage(url) { log(url); }
+            function setPageTitle(title) { log(title); }
+            function setPagePicUrl(url) { log(url); }
+            function getAppVersion() { return '1.3.0'; }
+            function isLogin() { return false; }
+            function getIP() { return ''; }
+            function getColTypes() {
+                return JSON.stringify(['movie_1','movie_2','movie_3','text_1',
+                    'text_2','text_3','pic_1','pic_2','pic_3','card_pic_1']);
+            }
             function dollar(url) {
                 var base = url ? String(url) : 'hiker://empty';
                 return {
@@ -204,6 +264,20 @@ class MiniProgramJsRuntime(
             __g.base64Decode = base64Decode; __g.encodeStr = encodeStr;
             __g.decodeStr = decodeStr; __g.require = require; __g.rc = rc;
             __g.getUaObject = getUaObject;
+            __g.writeFile = writeFile; __g.readFile = readFile;
+            __g.saveFile = saveFile; __g.deleteFile = deleteFile;
+            __g.exist = exist; __g.getPath = getPath;
+            __g.aesEncode = aesEncode; __g.aesDecode = aesDecode;
+            __g.updateItem = updateItem; __g.addItemAfter = addItemAfter;
+            __g.addItemBefore = addItemBefore; __g.deleteItem = deleteItem;
+            __g.batchFetch = batchFetch; __g.bf = bf;
+            __g.fetchCache = fetchCache; __g.fc = fc;
+            __g.confirm = confirm; __g.showLoading = showLoading;
+            __g.hideLoading = hideLoading; __g.refresh = refresh;
+            __g.back = back; __g.copy = copy; __g.saveImage = saveImage;
+            __g.setPageTitle = setPageTitle; __g.setPagePicUrl = setPagePicUrl;
+            __g.getAppVersion = getAppVersion; __g.isLogin = isLogin;
+            __g.getIP = getIP; __g.getColTypes = getColTypes;
             __g[String.fromCharCode(36)] = dollar;
             })(__bridge);
         """.trimIndent()
@@ -412,6 +486,152 @@ class MiniProgramJsRuntime(
 
         fun decodeStr(str: String, charset: String): String =
             runCatching { URLDecoder.decode(str, charset) }.getOrDefault(str)
+
+        // ---- Files, confined to this mini program's private directory ----
+
+        private val filesDir: java.io.File by lazy {
+            java.io.File(context.filesDir, "mini_programs/${program.id}")
+                .apply { mkdirs() }
+        }
+
+        private fun resolveFile(path: String): java.io.File {
+            var relative = path.trim()
+                .removePrefix("hiker://files/")
+                .removePrefix("file://")
+                .trimStart('/')
+            if (relative.isEmpty()) relative = "data.txt"
+            val file = java.io.File(filesDir, relative)
+            val canonicalDir = filesDir.canonicalPath
+            require(
+                file.canonicalPath == canonicalDir ||
+                    file.canonicalPath.startsWith(canonicalDir + java.io.File.separator)
+            ) { "不允许访问小程序目录以外的文件" }
+            return file
+        }
+
+        fun writeFile(path: String, content: String): String {
+            require(content.length <= 4 * 1024 * 1024) { "文件太大了" }
+            val file = resolveFile(path)
+            file.parentFile?.mkdirs()
+            file.writeText(content)
+            return "true"
+        }
+
+        fun readFile(path: String): String {
+            val file = resolveFile(path)
+            if (!file.isFile) return ""
+            require(file.length() <= 4 * 1024 * 1024) { "文件太大了" }
+            return file.readText()
+        }
+
+        fun deleteFile(path: String): String =
+            resolveFile(path).delete().toString()
+
+        fun fileExist(path: String): String = resolveFile(path).exists().toString()
+
+        fun getPath(path: String): String = resolveFile(path).absolutePath
+
+        // ---- AES (ECB without IV, CBC with IV), Base64 in/out ----
+
+        fun aesEncode(data: String, key: String, iv: String): String =
+            runCatching {
+                Base64.encodeToString(
+                    aes(data.toByteArray(Charsets.UTF_8), key, iv, encrypt = true),
+                    Base64.NO_WRAP
+                )
+            }.getOrDefault("")
+
+        fun aesDecode(data: String, key: String, iv: String): String =
+            runCatching {
+                String(
+                    aes(Base64.decode(data, Base64.DEFAULT), key, iv, encrypt = false),
+                    Charsets.UTF_8
+                )
+            }.getOrDefault("")
+
+        private fun aes(
+            input: ByteArray,
+            key: String,
+            iv: String,
+            encrypt: Boolean
+        ): ByteArray {
+            val keyBytes = key.toByteArray(Charsets.UTF_8)
+            val size = when {
+                keyBytes.size <= 16 -> 16
+                keyBytes.size <= 24 -> 24
+                else -> 32
+            }
+            val paddedKey = keyBytes.copyOf(size)
+            val mode = if (iv.isBlank()) "AES/ECB/PKCS5Padding" else "AES/CBC/PKCS5Padding"
+            val cipher = javax.crypto.Cipher.getInstance(mode)
+            val keySpec = javax.crypto.spec.SecretKeySpec(paddedKey, "AES")
+            val cipherMode = if (encrypt) {
+                javax.crypto.Cipher.ENCRYPT_MODE
+            } else {
+                javax.crypto.Cipher.DECRYPT_MODE
+            }
+            if (iv.isBlank()) {
+                cipher.init(cipherMode, keySpec)
+            } else {
+                val ivBytes = iv.toByteArray(Charsets.UTF_8).copyOf(16)
+                cipher.init(
+                    cipherMode,
+                    keySpec,
+                    javax.crypto.spec.IvParameterSpec(ivBytes)
+                )
+            }
+            return cipher.doFinal(input)
+        }
+
+        // ---- Dynamic list updates ----
+
+        fun updateItem(id: String, json: String) {
+            val replacement = extractResultArray(json)
+                ?.optJSONObject(0) ?: return
+            val index = items.indexOfFirst { it.url == id || it.title == id }
+            if (index < 0) return
+            val old = items[index]
+            items[index] = old.copy(
+                title = stripTags(firstField(replacement, "title", "name"))
+                    .ifEmpty { old.title },
+                desc = stripTags(firstField(replacement, "desc", "description"))
+                    .ifEmpty { old.desc },
+                imageUrl = firstField(replacement, "pic_url", "img", "image")
+                    .ifEmpty { old.imageUrl },
+                url = firstField(replacement, "url", "link").ifEmpty { old.url }
+            )
+        }
+
+        fun addItemAfter(id: String, json: String) = addItem(id, json, after = true)
+
+        fun addItemBefore(id: String, json: String) = addItem(id, json, after = false)
+
+        private fun addItem(id: String, json: String, after: Boolean) {
+            val array = extractResultArray(json) ?: return
+            val index = items.indexOfFirst { it.url == id || it.title == id }
+            if (index < 0) return
+            val additions = mutableListOf<MiniProgramItem>()
+            for (i in 0 until array.length()) {
+                val obj = array.optJSONObject(i) ?: continue
+                additions += MiniProgramItem(
+                    title = stripTags(firstField(obj, "title", "name")),
+                    imageUrl = MiniProgramSelectors.cleanUrl(
+                        firstField(obj, "pic_url", "img", "image"),
+                        pageUrl
+                    ),
+                    desc = stripTags(firstField(obj, "desc", "description")),
+                    url = MiniProgramSelectors.cleanUrl(
+                        firstField(obj, "url", "link"),
+                        pageUrl
+                    )
+                )
+            }
+            items.addAll(if (after) index + 1 else index, additions)
+        }
+
+        fun deleteItem(id: String) {
+            items.removeAll { it.url == id || it.title == id }
+        }
 
         private fun parseOptions(optionsJson: String): JSONObject {
             if (optionsJson.isBlank()) return JSONObject()
