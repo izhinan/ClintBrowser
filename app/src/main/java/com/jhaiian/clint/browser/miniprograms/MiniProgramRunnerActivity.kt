@@ -250,7 +250,9 @@ private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
     fun openItem(item: MiniProgramItem) {
         val url = articleUrl(item) ?: return
         context.startActivity(
-            Intent(context, MainActivity::class.java).setData(Uri.parse(url))
+            Intent(context, MainActivity::class.java)
+                .setData(Uri.parse(url))
+                .putExtra(MainActivity.EXTRA_FROM_MINI_PROGRAM, true)
         )
     }
 

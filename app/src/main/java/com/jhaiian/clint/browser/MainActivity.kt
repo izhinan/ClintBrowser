@@ -119,6 +119,7 @@ open class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActi
         const val ACTION_NEW_INCOGNITO_TAB = "com.jhaiian.clint.action.NEW_INCOGNITO_TAB"
         const val ACTION_SEARCH = "com.jhaiian.clint.action.SEARCH"
         const val ACTION_VOICE_SEARCH = "com.jhaiian.clint.action.VOICE_SEARCH"
+        const val EXTRA_FROM_MINI_PROGRAM = "extra_from_mini_program"
         const val EXTRA_ENGINE_RESTART = "extra_engine_restart"
         const val EXTRA_ENGINE_RESTART_REQUEST = "extra_engine_restart_request"
     }
@@ -186,6 +187,7 @@ open class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActi
     internal var lastOnlineSuggestions: List<String> = emptyList()
 
     private var backPressedOnce = false
+    private var miniProgramTabId: String? = null
     private val backPressHandler = Handler(Looper.getMainLooper())
 
     internal var filePathCallback: ValueCallback<Array<Uri>>? = null
@@ -388,6 +390,7 @@ open class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActi
         } else {
             val intentUrl = getUrlFromIntent(intent)
             val newTabIncognito = newTabModeFrom(intent)
+            val fromMiniProgram = intent.getBooleanExtra(EXTRA_FROM_MINI_PROGRAM, false)
             setIntent(Intent())
             if (newTabIncognito != null) {
                 restoreTabs()
@@ -395,6 +398,7 @@ open class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActi
             } else if (!intentUrl.isNullOrEmpty()) {
                 restoreTabs()
                 openNewTab(isIncognito = false, url = intentUrl, openedExternally = true)
+                if (fromMiniProgram) miniProgramTabId = tabManager.activeTab?.id
             } else {
                 val restored = restoreTabs()
                 if (shouldReopenInIncognito()) {
@@ -438,6 +442,7 @@ open class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActi
         val url = getUrlFromIntent(intent)
         val newTabIncognito = newTabModeFrom(intent)
         val searchAction = searchActionFrom(intent)
+        val fromMiniProgram = intent.getBooleanExtra(EXTRA_FROM_MINI_PROGRAM, false)
         setIntent(Intent())
         if (wasShortcutFrameless) {
             exitShortcutFramelessToNormal()
@@ -446,6 +451,7 @@ open class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActi
             openNewTab(isIncognito = newTabIncognito)
         } else if (!url.isNullOrEmpty()) {
             openNewTab(isIncognito = false, url = url, openedExternally = true)
+            if (fromMiniProgram) miniProgramTabId = tabManager.activeTab?.id
         } else if (searchAction != null) {
             runSearchAction(searchAction)
         }
@@ -654,6 +660,12 @@ open class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActi
                     return
                 }
                 if (activeTab != null && returnHomeOnBack(activeTab)) {
+                    return
+                }
+                // Article opened from a mini program: one back returns to
+                // the runner instead of the exit confirmation.
+                if (activeTab != null && activeTab.id == miniProgramTabId) {
+                    finish()
                     return
                 }
                 handleExitConfirmation()
