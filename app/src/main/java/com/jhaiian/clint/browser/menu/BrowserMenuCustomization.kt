@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FindInPage
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
@@ -50,6 +51,7 @@ enum class CustomizableMenuItem(val id: String, val defaultSection: MenuSection)
     MEDIA_CAPTURE("media_capture", MenuSection.TOGGLES),
     GRABBER("grabber", MenuSection.LIST),
     USER_SCRIPTS("userscripts", MenuSection.TOGGLES),
+    MINI_PROGRAMS("mini_programs", MenuSection.LIST),
     QUIVER_GUARD("quiver_guard", MenuSection.TOGGLES),
     DISABLE_QUIVER_GUARD_FOR_SITE("disable_quiver_guard_for_site", MenuSection.LIST),
     WEBSITE_BLOCKER("website_blocker", MenuSection.TOGGLES),
@@ -158,6 +160,7 @@ fun CustomizableMenuItem.icon(): ImageVector = when (this) {
     CustomizableMenuItem.MEDIA_CAPTURE -> Icons.Filled.VideoLibrary
     CustomizableMenuItem.GRABBER -> Icons.Filled.TravelExplore
     CustomizableMenuItem.USER_SCRIPTS -> Icons.Filled.Code
+    CustomizableMenuItem.MINI_PROGRAMS -> Icons.Filled.Apps
     CustomizableMenuItem.QUIVER_GUARD -> Icons.Filled.Security
     CustomizableMenuItem.DISABLE_QUIVER_GUARD_FOR_SITE -> Icons.Filled.Security
     CustomizableMenuItem.WEBSITE_BLOCKER -> Icons.Filled.Shield
@@ -187,6 +190,7 @@ fun CustomizableMenuItem.titleRes(): Int = when (this) {
     CustomizableMenuItem.MEDIA_CAPTURE -> R.string.menu_media_capture
     CustomizableMenuItem.GRABBER -> R.string.menu_grabber
     CustomizableMenuItem.USER_SCRIPTS -> R.string.user_scripts_title
+    CustomizableMenuItem.MINI_PROGRAMS -> R.string.mini_programs_title
     CustomizableMenuItem.QUIVER_GUARD -> R.string.menu_quiver_guard
     CustomizableMenuItem.DISABLE_QUIVER_GUARD_FOR_SITE -> R.string.menu_disable_quiver_guard_for_site
     CustomizableMenuItem.WEBSITE_BLOCKER -> R.string.menu_website_blocker
