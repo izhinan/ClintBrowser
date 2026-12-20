@@ -49,6 +49,17 @@ class MiniProgramRule private constructor(
 
     fun pageUrl(category: MiniProgramCategory?, page: Int): String {
         var url = urlTemplate
+        // 海阔 firstPage option: url/page/fypage/[firstPage=url/] means
+        // page 1 lives at the bracketed address instead of .../page/1/.
+        val firstPage = Regex("""\[firstPage=([^\]]+)]""", RegexOption.IGNORE_CASE)
+            .find(url)
+        if (firstPage != null) {
+            url = if (page <= 1) {
+                firstPage.groupValues[1]
+            } else {
+                url.removeRange(firstPage.range)
+            }
+        }
         url = url.replace("fyclass", category?.value.orEmpty(), ignoreCase = true)
         url = url.replace("fypage", page.toString(), ignoreCase = true)
         return url.replace(" ", "%20")
