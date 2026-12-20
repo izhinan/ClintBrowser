@@ -2336,6 +2336,13 @@
     <string name="mini_programs_delete">删除</string>
     <string name="mini_programs_import_hint">支持导入文本或 JSON 规则文件，长按小程序可编辑规则</string>
     <string name="mini_programs_edit">编辑规则</string>
+    <string name="mini_programs_master_switch_title">启用小程序</string>
+    <string name="mini_programs_master_switch_summary">在首页显示已启用的小程序</string>
+    <string name="mini_programs_section">小程序</string>
+    <string name="mini_programs_search_hint">搜索小程序</string>
+    <string name="mini_programs_no_results">没有找到小程序</string>
+    <string name="mini_programs_sort_by_updated">按更新时间排序</string>
+    <string name="mini_programs_add">添加小程序</string>
     <string name="user_scripts_settings_summary">Write or upload your own JavaScript to inject into web pages</string>
     <string name="user_scripts_master_switch_title">Enable User Scripts</string>
     <string name="user_scripts_master_switch_summary">Inject your saved scripts into the pages you visit</string>
