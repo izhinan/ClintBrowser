@@ -195,7 +195,9 @@ internal fun MainScreen(activity: MainActivity, state: MainUiState) {
                 MiniProgramRunnerScreen(
                     program = program,
                     onExit = { activity.closeMiniProgramTab() },
-                    onOpenArticle = { url -> activity.openMiniProgramArticle(url) }
+                    onOpenArticle = { url, forceNewTab ->
+                        activity.openMiniProgramArticle(url, forceNewTab)
+                    }
                 )
             }
         }

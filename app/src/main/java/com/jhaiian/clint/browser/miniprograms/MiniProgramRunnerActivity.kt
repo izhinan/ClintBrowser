@@ -185,7 +185,7 @@ internal fun miniProgramIdFromUrl(url: String?): String? {
 internal fun MiniProgramRunnerScreen(
     program: MiniProgram?,
     onExit: () -> Unit,
-    onOpenArticle: (String) -> Unit = {}
+    onOpenArticle: (String, Boolean) -> Unit = { _, _ -> }
 ) {
     val colors = LocalClintColors.current
     val context = LocalContext.current
@@ -408,7 +408,7 @@ internal fun MiniProgramRunnerScreen(
         }
     }
 
-    fun openResolvedUrl(rawUrl: String) {
+    fun openResolvedUrl(rawUrl: String, forceNewTab: Boolean = false) {
         var url = rawUrl.trim()
         listOf("web://", "x5WebView://", "x5://").forEach { prefix ->
             if (url.startsWith(prefix, ignoreCase = true)) {
@@ -419,10 +419,10 @@ internal fun MiniProgramRunnerScreen(
             Toast.makeText(context, "这个链接还打不开", Toast.LENGTH_SHORT).show()
             return
         }
-        onOpenArticle(url)
+        onOpenArticle(url, forceNewTab)
     }
 
-    fun openItem(item: MiniProgramItem) {
+    fun openItem(item: MiniProgramItem, forceNewTab: Boolean = false) {
         val raw = item.url.trim()
         val lazyAt = raw.indexOf("@lazyRule=", ignoreCase = true)
         if (lazyAt >= 0 && rule != null && program != null) {
@@ -432,7 +432,7 @@ internal fun MiniProgramRunnerScreen(
                 runCatching {
                     rule.resolveLazyUrl(context, program, baseUrl, script)
                 }.onSuccess { resolved ->
-                    openResolvedUrl(resolved.ifBlank { baseUrl })
+                    openResolvedUrl(resolved.ifBlank { baseUrl }, forceNewTab)
                 }.onFailure { e ->
                     Toast.makeText(
                         context,
@@ -448,7 +448,7 @@ internal fun MiniProgramRunnerScreen(
             Toast.makeText(context, "这个链接还打不开", Toast.LENGTH_SHORT).show()
             return
         }
-        openResolvedUrl(url)
+        openResolvedUrl(url, forceNewTab)
     }
 
     fun copyItemLink(item: MiniProgramItem) {
@@ -717,6 +717,7 @@ internal fun MiniProgramRunnerScreen(
                                     item = item,
                                     referer = rule?.pageUrl(currentCategory(), page).orEmpty(),
                                     onClick = { openItem(item) },
+                                    onOpenInNewTab = { openItem(item, forceNewTab = true) },
                                     onCopyLink = { copyItemLink(item) },
                                     onShare = { shareItem(item) }
                                 )
@@ -799,6 +800,7 @@ private fun MiniProgramCard(
     item: MiniProgramItem,
     referer: String,
     onClick: () -> Unit,
+    onOpenInNewTab: () -> Unit,
     onCopyLink: () -> Unit,
     onShare: () -> Unit
 ) {
@@ -869,7 +871,7 @@ private fun MiniProgramCard(
             checked = false
         ) {
             menuOpen = false
-            onClick()
+            onOpenInNewTab()
         }
         ListMenuItem(
             Icons.Filled.Link,

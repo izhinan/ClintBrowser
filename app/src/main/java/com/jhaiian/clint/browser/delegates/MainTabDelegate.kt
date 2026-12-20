@@ -466,9 +466,9 @@ internal fun MainActivity.openMiniProgramTab(programId: String) {
 }
 
 /** Opens an article from a mini program in its own tab, reusing one tab. */
-internal fun MainActivity.openMiniProgramArticle(url: String) {
+internal fun MainActivity.openMiniProgramArticle(url: String, forceNewTab: Boolean = false) {
     val openerId = tabManager.activeTab?.id
-    val existing = tabManager.tabs.indexOfFirst {
+    val existing = if (forceNewTab) -1 else tabManager.tabs.indexOfFirst {
         it.openerTabId == openerId &&
             com.jhaiian.clint.browser.miniprograms.miniProgramIdFromUrl(it.url) == null &&
             it.url != url &&
@@ -480,7 +480,7 @@ internal fun MainActivity.openMiniProgramArticle(url: String) {
         updateAddressBar(url)
         return
     }
-    val sameUrl = tabManager.tabs.indexOfFirst { it.url == url }
+    val sameUrl = if (forceNewTab) -1 else tabManager.tabs.indexOfFirst { it.url == url }
     if (sameUrl >= 0) {
         captureActiveTabThumbnail()
         activateTab(sameUrl)
