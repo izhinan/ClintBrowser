@@ -192,6 +192,14 @@ internal fun MainScreen(activity: MainActivity, state: MainUiState) {
                 MiniProgramStore(activity).find(miniProgramId)
             }
             androidx.compose.runtime.key(miniProgramId) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(
+                            top = with(density) { effectiveStatusBarPx.toDp() },
+                            bottom = with(density) { effectiveNavBarPx.toDp() }
+                        )
+                ) {
                 MiniProgramRunnerScreen(
                     program = program,
                     onExit = { activity.closeMiniProgramTab() },
@@ -199,6 +207,7 @@ internal fun MainScreen(activity: MainActivity, state: MainUiState) {
                         activity.openMiniProgramArticle(url, forceNewTab)
                     }
                 )
+                }
             }
         }
 
@@ -222,9 +231,9 @@ internal fun MainScreen(activity: MainActivity, state: MainUiState) {
         }
         val tabStripAtTop = resolveTabBarAtTop(state.tabStripPosition, state.addressBarPosition)
         val tabGroupBarAtTop = resolveTabBarAtTop(state.tabGroupBarPosition, state.addressBarPosition)
-        val chromeVisible = !state.isFullscreen && !state.isShortcutFrameless
+        val chromeVisible = !state.isFullscreen && !state.isShortcutFrameless && state.miniProgramId == null
 
-        if (!state.isFullscreen && !state.isShortcutFrameless && (state.addressBarPosition == AddressBarPosition.TOP || state.addressBarPosition == AddressBarPosition.SPLIT)) {
+        if (chromeVisible && (state.addressBarPosition == AddressBarPosition.TOP || state.addressBarPosition == AddressBarPosition.SPLIT)) {
             TopToolbar(
                 activity = activity,
                 state = state,
@@ -237,7 +246,7 @@ internal fun MainScreen(activity: MainActivity, state: MainUiState) {
             )
         }
 
-        if (!state.isFullscreen && !state.isShortcutFrameless && state.addressBarPosition == AddressBarPosition.SPLIT) {
+        if (chromeVisible && state.addressBarPosition == AddressBarPosition.SPLIT) {
             BottomNavBar(
                 activity = activity,
                 state = state,
@@ -250,7 +259,7 @@ internal fun MainScreen(activity: MainActivity, state: MainUiState) {
             )
         }
 
-        if (!state.isFullscreen && !state.isShortcutFrameless && state.addressBarPosition == AddressBarPosition.BOTTOM) {
+        if (chromeVisible && state.addressBarPosition == AddressBarPosition.BOTTOM) {
             BottomToolbar(
                 activity = activity,
                 state = state,
