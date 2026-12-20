@@ -37,7 +37,7 @@ jobs:
       - name: Provision Gradle Wrapper JAR
         if: steps.cache-wrapper-jar.outputs.cache-hit != 'true'
         run: |
-          GRADLE_VERSION=$(grep -oP '(?<=gradle-)[0-9]+\\.[0-9]+(\\.[0-9]+)?(?=-bin\\.zip)' gradle/wrapper/gradle-wrapper.properties)
+          GRADLE_VERSION=$(sed -n 's/.*gradle-\\([0-9][0-9.]*\\)-bin\\.zip.*/\\1/p' gradle/wrapper/gradle-wrapper.properties)
           cp gradle/wrapper/gradle-wrapper.properties /tmp/gradle-wrapper.properties.bak
           curl -fL -o /tmp/gradle-bin.zip "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip"
           unzip -q /tmp/gradle-bin.zip -d /tmp/gradle-dist
