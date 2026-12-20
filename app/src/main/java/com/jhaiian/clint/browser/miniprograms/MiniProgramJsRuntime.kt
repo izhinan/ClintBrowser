@@ -291,17 +291,25 @@ class MiniProgramJsRuntime(
         }
 
         fun setResult(json: String) {
-            val array = runCatching { JSONArray(json) }.getOrNull() ?: return
+            // Rules pass either a bare array or an object wrapping it,
+            // e.g. setHomeResult({data: [...]}).
+            val array = extractResultArray(json)
+            if (array == null) {
+                errorMessage = "规则返回的数据格式不对，解析不出列表"
+                return
+            }
             items.clear()
             for (index in 0 until array.length()) {
                 val obj = array.optJSONObject(index) ?: continue
-                val title = stripTags(obj.optString("title"))
-                val desc = stripTags(obj.optString("desc"))
-                val image = listOf("pic_url", "img", "picUrl", "image", "pic")
-                    .firstNotNullOfOrNull { key ->
-                        obj.optString(key).takeIf { it.isNotBlank() }
-                    }.orEmpty()
-                val url = MiniProgramSelectors.cleanUrl(obj.optString("url"), pageUrl)
+                val title = stripTags(firstField(obj, "title", "name"))
+                val desc = stripTags(firstField(obj, "desc", "description", "content"))
+                val image = firstField(
+                    obj, "pic_url", "img", "picUrl", "image", "pic", "cover"
+                )
+                val url = MiniProgramSelectors.cleanUrl(
+                    firstField(obj, "url", "link", "href"),
+                    pageUrl
+                )
                 if (title.isEmpty() && url.isEmpty()) continue
                 items += MiniProgramItem(
                     title = title,
@@ -311,6 +319,23 @@ class MiniProgramJsRuntime(
                 )
             }
         }
+
+        private fun extractResultArray(json: String): JSONArray? {
+            runCatching { JSONArray(json) }.getOrNull()?.let { return it }
+            val obj = runCatching { JSONObject(json) }.getOrNull() ?: return null
+            for (key in listOf("data", "list", "items", "result")) {
+                obj.optJSONArray(key)?.let { return it }
+                obj.optJSONObject(key)?.let { return JSONArray().put(it) }
+            }
+            // A single item object passed directly.
+            if (obj.has("title") || obj.has("url")) return JSONArray().put(obj)
+            return null
+        }
+
+        private fun firstField(obj: JSONObject, vararg keys: String): String =
+            keys.firstNotNullOfOrNull { key ->
+                obj.optString(key).takeIf { it.isNotBlank() }
+            }.orEmpty()
 
         fun setError(message: String) {
             errorMessage = message
