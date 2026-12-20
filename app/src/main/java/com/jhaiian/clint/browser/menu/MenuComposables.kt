@@ -319,7 +319,13 @@ private fun menuEntryFor(
             onClick = actions.onUserScripts,
             onLongClick = actions.onOpenUserScriptsSettings
         )
-        CustomizableMenuItem.MINI_PROGRAMS -> MenuEntryUi(item, item.icon(), label, onClick = actions.onMiniPrograms)
+        CustomizableMenuItem.MINI_PROGRAMS -> MenuEntryUi(
+            item, item.icon(), label,
+            badge = if (snapshot.miniProgramCount > 0) {
+                formatCompactCount(snapshot.miniProgramCount.toLong())
+            } else null,
+            onClick = actions.onMiniPrograms
+        )
         CustomizableMenuItem.QUIVER_GUARD -> MenuEntryUi(
             item, item.icon(), label,
             checked = snapshot.isQuiverGuardEnabled,

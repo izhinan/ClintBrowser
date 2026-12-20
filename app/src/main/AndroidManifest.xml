@@ -631,6 +631,13 @@
             android:parentActivityName=".userscripts.UserScriptsActivity" />
 
         <activity
+            android:name=".browser.miniprograms.MiniProgramsActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="uiMode|screenSize|smallestScreenSize|screenLayout|orientation"
+            android:parentActivityName=".browser.MainActivity" />
+
+        <activity
             android:name=".settings.menucustomization.MenuCustomizationActivity"
             android:exported="false"
             android:configChanges="uiMode|screenSize|smallestScreenSize|screenLayout|orientation"

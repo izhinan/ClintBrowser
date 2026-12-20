@@ -51,7 +51,7 @@ enum class CustomizableMenuItem(val id: String, val defaultSection: MenuSection)
     MEDIA_CAPTURE("media_capture", MenuSection.TOGGLES),
     GRABBER("grabber", MenuSection.LIST),
     USER_SCRIPTS("userscripts", MenuSection.TOGGLES),
-    MINI_PROGRAMS("mini_programs", MenuSection.LIST),
+    MINI_PROGRAMS("mini_programs", MenuSection.TOGGLES),
     QUIVER_GUARD("quiver_guard", MenuSection.TOGGLES),
     DISABLE_QUIVER_GUARD_FOR_SITE("disable_quiver_guard_for_site", MenuSection.LIST),
     WEBSITE_BLOCKER("website_blocker", MenuSection.TOGGLES),
@@ -218,6 +218,8 @@ object BrowserMenuCustomizationStore {
     private const val PREF_GRID_LABELS = "browser_menu_grid_labels"
     private const val PREF_NAV_SLOTS = "browser_menu_nav_slots"
     private const val PREF_SHOW_NAV_BAR = "browser_menu_show_nav_bar"
+    private const val PREF_MINI_PROGRAMS_TOGGLES_MIGRATED =
+        "browser_menu_mini_programs_toggles_migrated"
 
     val GRID_COLUMN_OPTIONS = listOf(3, 4, 5)
     const val NAV_SLOT_COUNT = 5
@@ -238,8 +240,22 @@ object BrowserMenuCustomizationStore {
             item to section
         }.toMap()
         val legacyHidden = prefs.getStringSet(PREF_HIDDEN, null).orEmpty()
+        // Mini Programs originally shipped in the list section. Move existing
+        // installs to the toggles section once, then respect later user changes.
+        val migrateMiniPrograms =
+            !prefs.getBoolean(PREF_MINI_PROGRAMS_TOGGLES_MIGRATED, false)
+        if (migrateMiniPrograms) {
+            prefs.edit().putBoolean(PREF_MINI_PROGRAMS_TOGGLES_MIGRATED, true).apply()
+        }
         return CustomizableMenuItem.entries.associateWith { item ->
-            stored[item] ?: if (item.id in legacyHidden) MenuSection.HIDDEN else item.defaultSection
+            if (migrateMiniPrograms && item == CustomizableMenuItem.MINI_PROGRAMS &&
+                stored[item] == MenuSection.LIST
+            ) {
+                MenuSection.TOGGLES
+            } else {
+                stored[item]
+                    ?: if (item.id in legacyHidden) MenuSection.HIDDEN else item.defaultSection
+            }
         }
     }
 
@@ -263,6 +279,7 @@ object BrowserMenuCustomizationStore {
         prefs.edit()
             .putString(PREF_ORDER, order.joinToString(",") { it.id })
             .putString(PREF_SECTIONS, order.joinToString(",") { "${it.id}:${(sections[it] ?: it.defaultSection).id}" })
+            .putBoolean(PREF_MINI_PROGRAMS_TOGGLES_MIGRATED, true)
             .remove(PREF_HIDDEN)
             .apply()
     }

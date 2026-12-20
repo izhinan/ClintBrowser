@@ -58,6 +58,7 @@ import com.jhaiian.clint.ui.theme.AppearancePrefs
 import com.jhaiian.clint.ui.theme.ThemeMode
 import com.jhaiian.clint.userscripts.UserScriptState
 import com.jhaiian.clint.userscripts.UserScriptsActivity
+import com.jhaiian.clint.browser.miniprograms.MiniProgramStore
 import com.jhaiian.clint.browser.miniprograms.MiniProgramsActivity
 import com.jhaiian.clint.util.get
 import com.jhaiian.clint.util.ignoreErrors
@@ -101,6 +102,7 @@ internal data class BrowserMenuSnapshot(
     val canTranslatePage: Boolean,
     val isPageTranslated: Boolean,
     val layout: BrowserMenuLayout,
+    val miniProgramCount: Int = 0,
     val isIncognito: Boolean = false
 )
 
@@ -196,7 +198,10 @@ internal fun MainActivity.buildMenuSnapshot(previous: BrowserMenuSnapshot?): Bro
         canUseCookiesControl = tab?.isIncognito == false && isHttp,
         canTranslatePage = isHttp,
         isPageTranslated = wv?.translator?.state?.value?.isRequested == true,
-        layout = BrowserMenuCustomizationStore.readLayout(prefs)
+        layout = BrowserMenuCustomizationStore.readLayout(prefs),
+        miniProgramCount = runCatching {
+            MiniProgramStore(this).getAll().count { it.enabled }
+        }.getOrDefault(0)
     )
 }
 
