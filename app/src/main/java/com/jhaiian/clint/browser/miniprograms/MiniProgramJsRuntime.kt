@@ -92,6 +92,12 @@ class MiniProgramJsRuntime(
             var MY_UA = JSON.parse(__bridge.getUaObject());
             var MOBILE_UA = MY_UA.mobileUa;
             var PC_UA = MY_UA.pcUa;
+            // Capture the bridge in a closure and remove it from the global
+            // scope so rules cannot reach the Java object (and through it,
+            // reflection) directly; only the API functions below are exposed.
+            (function(__bridge) {
+            var __g = this;
+            delete __g.__bridge;
             function request(url, options) {
                 return __bridge.request(String(url), options ? JSON.stringify(options) : '');
             }
@@ -162,7 +168,7 @@ class MiniProgramJsRuntime(
             }
             function rc(url) { return require(url); }
             function getUaObject() { return __bridge.getUaObject(); }
-            function $(url) {
+            function dollar(url) {
                 var base = url ? String(url) : 'hiker://empty';
                 return {
                     rule: function(fun) { return base + '@rule=js:' + fun.toString(); },
@@ -171,6 +177,25 @@ class MiniProgramJsRuntime(
                     param: function() { return base; }
                 };
             }
+            __g.request = request; __g.fetch = fetch; __g.post = post;
+            __g.postRequest = postRequest; __g.buildUrl = buildUrl;
+            __g.fetchCookie = fetchCookie; __g.getResCode = getResCode;
+            __g.getCode = getCode; __g.getUrl = getUrl; __g.getRule = getRule;
+            __g.getHome = getHome; __g.pdfh = pdfh; __g.pdfa = pdfa;
+            __g.pd = pd; __g.xpath = xpath; __g.xpa = xpa;
+            __g.setResult = setResult; __g.setHomeResult = setHomeResult;
+            __g.setSearchResult = setSearchResult; __g.setStrResult = setStrResult;
+            __g.error = error; __g.log = log; __g.toast = toast;
+            __g.getVar = getVar; __g.putVar = putVar; __g.putVar2 = putVar2;
+            __g.clearVar = clearVar; __g.getMyVar = getMyVar;
+            __g.putMyVar = putMyVar; __g.clearMyVar = clearMyVar;
+            __g.getItem = getItem; __g.setItem = setItem; __g.clearItem = clearItem;
+            __g.md5 = md5; __g.base64Encode = base64Encode;
+            __g.base64Decode = base64Decode; __g.encodeStr = encodeStr;
+            __g.decodeStr = decodeStr; __g.require = require; __g.rc = rc;
+            __g.getUaObject = getUaObject;
+            __g[String.fromCharCode(36)] = dollar;
+            })(__bridge);
         """.trimIndent()
     }
 
@@ -397,10 +422,10 @@ class MiniProgramJsRuntime(
     private object RhinoSupport {
         val deadline = ThreadLocal<Long>()
 
-        val classShutter = ClassShutter { className ->
-            className in ALLOWED_CLASSES ||
-                className.startsWith("java.util.") && className !in DENIED_CLASSES
-        }
+        // Exact allowlist only. A package wildcard such as java.util.* would
+        // also admit zip/jar file access, preferences and logging handlers,
+        // letting rules reach the filesystem through reflection.
+        val classShutter = ClassShutter { className -> className in ALLOWED_CLASSES }
 
         private val ALLOWED_CLASSES = setOf(
             // The bridge object itself, exposed to rules as __bridge.
@@ -424,10 +449,30 @@ class MiniProgramJsRuntime(
             "java.net.URLDecoder",
             "java.net.URLEncoder",
             "java.security.MessageDigest",
-            "java.text.SimpleDateFormat"
-        )
-        private val DENIED_CLASSES = setOf(
-            "java.util.ServiceLoader"
+            "java.text.SimpleDateFormat",
+            "java.util.ArrayList",
+            "java.util.Arrays",
+            "java.util.Base64",
+            "java.util.Base64\$Decoder",
+            "java.util.Base64\$Encoder",
+            "java.util.Calendar",
+            "java.util.Collections",
+            "java.util.Date",
+            "java.util.GregorianCalendar",
+            "java.util.HashMap",
+            "java.util.HashSet",
+            "java.util.LinkedHashMap",
+            "java.util.LinkedHashSet",
+            "java.util.Locale",
+            "java.util.Objects",
+            "java.util.Optional",
+            "java.util.Random",
+            "java.util.StringTokenizer",
+            "java.util.TimeZone",
+            "java.util.UUID",
+            "java.util.concurrent.TimeUnit",
+            "java.util.regex.Matcher",
+            "java.util.regex.Pattern"
         )
 
         /**
