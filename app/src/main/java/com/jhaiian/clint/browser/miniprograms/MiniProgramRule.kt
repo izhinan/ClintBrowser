@@ -41,8 +41,30 @@ class MiniProgramRule private constructor(
     internal val headers: Map<String, String>,
     internal val userAgent: String?,
     internal val sourceJson: String,
-    private val defaultPlaceholders: Map<String, String> = emptyMap()
+    private val defaultPlaceholders: Map<String, String> = emptyMap(),
+    private val searchUrlTemplate: String = "",
+    internal val searchFindRule: String = ""
 ) {
+    val hasSearch: Boolean get() = searchUrlTemplate.isNotBlank()
+
+    val searchHasPaging: Boolean
+        get() = searchUrlTemplate.contains("fypage", ignoreCase = true)
+
+    fun searchUrl(keyword: String, page: Int): String {
+        var url = searchUrlTemplate
+        val firstPage = Regex("""\[firstPage=([^\]]+)]""", RegexOption.IGNORE_CASE)
+            .find(url)
+        if (firstPage != null) {
+            url = if (page <= 1) firstPage.groupValues[1]
+            else url.removeRange(firstPage.range)
+        }
+        val encoded = java.net.URLEncoder.encode(keyword, "UTF-8")
+            .replace("+", "%20")
+        url = url.replace("**", encoded)
+        url = url.replace("fypage", page.toString(), ignoreCase = true)
+        return url.replace(" ", "%20")
+    }
+
     /** True when the rule URL has a page placeholder, so more pages may exist. */
     val hasPaging: Boolean get() = urlTemplate.contains("fypage", ignoreCase = true)
 
@@ -86,12 +108,45 @@ class MiniProgramRule private constructor(
         val html = withContext(Dispatchers.IO) {
             MiniProgramHttp.fetch(url, headers, userAgent)
         }
-        return withContext(Dispatchers.Default) { parseItems(html, url) }
+        return withContext(Dispatchers.Default) { parseItems(html, url, findRule) }
     }
 
-    private fun parseItems(html: String, baseUrl: String): List<MiniProgramItem> {
+    suspend fun fetchSearchItems(
+        context: Context,
+        program: MiniProgram,
+        keyword: String,
+        page: Int
+    ): List<MiniProgramItem> {
+        val url = searchUrl(keyword, page)
+        val find = searchFindRule.ifBlank { findRule }
+        if (find.startsWith("js:", ignoreCase = true)) {
+            return withContext(Dispatchers.Default) {
+                MiniProgramJsRuntime(context, program, this@MiniProgramRule)
+                    .runSearch(url, keyword, page, find.substring(3))
+            }
+        }
+        if (find == "*") {
+            throw IllegalArgumentException("这条规则的搜索没有解析方式，搜不了")
+        }
+        val html = withContext(Dispatchers.IO) {
+            MiniProgramHttp.fetch(url, headers, userAgent)
+        }
+        return withContext(Dispatchers.Default) { parseItems(html, url, find) }
+    }
+
+    suspend fun resolveLazyUrl(
+        context: Context,
+        program: MiniProgram,
+        baseUrl: String,
+        script: String
+    ): String = withContext(Dispatchers.Default) {
+        MiniProgramJsRuntime(context, program, this@MiniProgramRule)
+            .runLazy(baseUrl, script)
+    }
+
+    private fun parseItems(html: String, baseUrl: String, ruleText: String): List<MiniProgramItem> {
         val document = MiniProgramSelectors.parseDocument(html, baseUrl)
-        val segments = findRule.split(';').map { it.trim() }.filter { it.isNotEmpty() }
+        val segments = ruleText.split(';').map { it.trim() }.filter { it.isNotEmpty() }
         if (segments.isEmpty()) return emptyList()
         val elements = MiniProgramSelectors.selectChain(document, segments.first())
         val fieldRules = segments.drop(1)
@@ -188,7 +243,11 @@ class MiniProgramRule private constructor(
                     "fyarea" to firstValue("area_url"),
                     "fysort" to firstValue("sort_url"),
                     "fyyear" to firstValue("year_url")
-                )
+                ),
+                searchUrlTemplate = json.optString("search_url").trim()
+                    .substringBefore(";{"),
+                searchFindRule = json.optString("searchFind").trim()
+                    .ifEmpty { json.optString("search_find_rule").trim() }
             )
         }
 

@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.DropdownMenuItem
@@ -99,10 +100,12 @@ import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.MainActivity
 import com.jhaiian.clint.downloads.FilterChipPill
 import com.jhaiian.clint.ui.ClintDropdownMenu
+import com.jhaiian.clint.ui.listscreen.ClintSearchField
 import com.jhaiian.clint.ui.listscreen.ListMenuItem
 import com.jhaiian.clint.ui.theme.ClintComposeTheme
 import com.jhaiian.clint.ui.theme.LocalClintColors
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -149,6 +152,21 @@ class MiniProgramRunnerActivity : ComponentActivity() {
             Intent(context, MiniProgramRunnerActivity::class.java)
                 .putExtra(EXTRA_PROGRAM_ID, programId)
     }
+}
+
+/**
+ * In-memory list cache: survives leaving the runner while the process lives,
+ * cleared with the process. Pull-to-refresh bypasses it.
+ */
+private object MiniProgramListCache {
+    data class Entry(
+        val items: List<MiniProgramItem>,
+        val page: Int,
+        val endReached: Boolean
+    )
+
+    val entries = mutableMapOf<String, Entry>()
+    val prefetched = mutableMapOf<String, List<MiniProgramItem>>()
 }
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
@@ -216,32 +234,88 @@ private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
         mutableStateOf(ruleResult?.exceptionOrNull()?.message)
     }
     var generation by remember { mutableIntStateOf(0) }
+    var searchMode by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var searchKeyword by remember { mutableStateOf<String?>(null) }
 
     fun currentCategory(): MiniProgramCategory? =
         rule?.categories?.getOrNull(selectedCategory)
 
+    fun cacheKey(): String {
+        val keyword = searchKeyword
+        return if (keyword != null) {
+            "${program?.id}|search|$keyword"
+        } else {
+            "${program?.id}|cat|${currentCategory()?.value.orEmpty()}"
+        }
+    }
+
+    fun hasPagingNow(): Boolean =
+        if (searchKeyword != null) rule?.searchHasPaging == true
+        else rule?.hasPaging == true
+
+    suspend fun fetchPage(requestPage: Int): List<MiniProgramItem> {
+        val activeRule = rule ?: return emptyList()
+        val keyword = searchKeyword
+        return if (keyword != null) {
+            activeRule.fetchSearchItems(context, program!!, keyword, requestPage)
+        } else {
+            activeRule.fetchItems(context, program!!, currentCategory(), requestPage)
+        }
+    }
+
+    fun prefetchNext() {
+        if (endReached || !hasPagingNow() || program == null) return
+        val key = cacheKey()
+        val nextPage = page + 1
+        val pendingKey = "$key|$nextPage"
+        if (pendingKey in MiniProgramListCache.prefetched) return
+        val requestGeneration = generation
+        scope.launch {
+            runCatching { fetchPage(nextPage) }.onSuccess { fetched ->
+                if (requestGeneration == generation) {
+                    MiniProgramListCache.prefetched[pendingKey] = fetched
+                }
+            }
+        }
+    }
+
     fun load(reset: Boolean, isRefresh: Boolean = false) {
         val activeRule = rule ?: return
+        if (program == null) return
         if (loading && !reset) return
+        val key = cacheKey()
+        if (reset && !isRefresh) {
+            MiniProgramListCache.entries[key]?.let { cached ->
+                generation++
+                items = cached.items
+                page = cached.page
+                endReached = cached.endReached
+                error = null
+                loading = false
+                refreshing = false
+                prefetchNext()
+                return
+            }
+        }
         val requestGeneration = ++generation
         val requestPage = if (reset) 1 else page + 1
-        val category = currentCategory()
         loading = true
         if (isRefresh) refreshing = true
         if (reset) error = null
         scope.launch {
             try {
-                val fetched = activeRule.fetchItems(
-                    context,
-                    program ?: return@launch,
-                    category,
-                    requestPage
-                )
+                val fetched = if (!reset) {
+                    MiniProgramListCache.prefetched.remove("$key|$requestPage")
+                        ?: fetchPage(requestPage)
+                } else {
+                    fetchPage(requestPage)
+                }
                 if (requestGeneration != generation) return@launch
                 if (reset) {
                     items = fetched.distinctBy { it.url + it.title }
                     page = 1
-                    endReached = !activeRule.hasPaging || fetched.isEmpty()
+                    endReached = !hasPagingNow() || fetched.isEmpty()
                 } else {
                     val known = items.mapTo(HashSet()) { it.url + it.title }
                     val fresh = fetched.filter { (it.url + it.title) !in known }
@@ -249,6 +323,9 @@ private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
                     page = requestPage
                     if (fresh.isEmpty()) endReached = true
                 }
+                MiniProgramListCache.entries[key] =
+                    MiniProgramListCache.Entry(items, page, endReached)
+                prefetchNext()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -270,6 +347,15 @@ private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
 
     LaunchedEffect(rule) {
         if (rule != null) load(reset = true)
+    }
+
+    LaunchedEffect(searchQuery, searchMode) {
+        if (!searchMode) return@LaunchedEffect
+        val keyword = searchQuery.trim()
+        if (keyword.isEmpty() || keyword == searchKeyword) return@LaunchedEffect
+        delay(700)
+        searchKeyword = keyword
+        load(reset = true)
     }
 
     LaunchedEffect(gridState, items.size, endReached, loading) {
@@ -295,13 +381,51 @@ private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
         }
     }
 
-    fun openItem(item: MiniProgramItem) {
-        val url = articleUrl(item) ?: return
+    fun openResolvedUrl(rawUrl: String) {
+        var url = rawUrl.trim()
+        listOf("web://", "x5WebView://", "x5://").forEach { prefix ->
+            if (url.startsWith(prefix, ignoreCase = true)) {
+                url = url.substring(prefix.length)
+            }
+        }
+        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+            Toast.makeText(context, "这个链接还打不开", Toast.LENGTH_SHORT).show()
+            return
+        }
         context.startActivity(
             Intent(context, MainActivity::class.java)
                 .setData(Uri.parse(url))
                 .putExtra(MainActivity.EXTRA_FROM_MINI_PROGRAM, true)
         )
+    }
+
+    fun openItem(item: MiniProgramItem) {
+        val raw = item.url.trim()
+        val lazyAt = raw.indexOf("@lazyRule=", ignoreCase = true)
+        if (lazyAt >= 0 && rule != null && program != null) {
+            val baseUrl = raw.substring(0, lazyAt)
+            val script = raw.substring(lazyAt + "@lazyRule=".length)
+            scope.launch {
+                runCatching {
+                    rule.resolveLazyUrl(context, program, baseUrl, script)
+                }.onSuccess { resolved ->
+                    openResolvedUrl(resolved.ifBlank { baseUrl })
+                }.onFailure { e ->
+                    Toast.makeText(
+                        context,
+                        e.message ?: "解析链接失败",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+            return
+        }
+        val url = articleUrl(item)
+        if (url == null) {
+            Toast.makeText(context, "这个链接还打不开", Toast.LENGTH_SHORT).show()
+            return
+        }
+        openResolvedUrl(url)
     }
 
     fun copyItemLink(item: MiniProgramItem) {
@@ -345,15 +469,42 @@ private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
                             tint = colors.onSurface
                         )
                     }
-                    Text(
-                        text = program?.name ?: stringResource(R.string.mini_programs_title),
-                        color = colors.onSurface,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(start = 4.dp)
-                    )
+                    if (searchMode) {
+                        ClintSearchField(
+                            query = searchQuery,
+                            onQueryChange = { searchQuery = it },
+                            hint = stringResource(R.string.mini_programs_search_site_hint),
+                            onClose = {
+                                searchMode = false
+                                searchQuery = ""
+                                if (searchKeyword != null) {
+                                    searchKeyword = null
+                                    load(reset = true)
+                                }
+                            }
+                        )
+                    } else {
+                        Text(
+                            text = program?.name ?: stringResource(R.string.mini_programs_title),
+                            color = colors.onSurface,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(start = 4.dp)
+                        )
+                        if (rule?.hasSearch == true) {
+                            IconButton(onClick = { searchMode = true }) {
+                                Icon(
+                                    Icons.Filled.Search,
+                                    contentDescription = stringResource(
+                                        R.string.mini_programs_search_site_hint
+                                    ),
+                                    tint = colors.iconTint
+                                )
+                            }
+                        }
+                    }
                     Box {
                         IconButton(onClick = { menuOpen = true }) {
                             Icon(
@@ -429,7 +580,7 @@ private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            if (rule != null && rule.categories.isNotEmpty()) {
+                            if (searchKeyword == null && rule != null && rule.categories.isNotEmpty()) {
                                 item(key = "categories", span = { GridItemSpan(maxLineSpan) }) {
                                     if (categoriesExpanded) {
                                         Column {

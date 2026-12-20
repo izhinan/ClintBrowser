@@ -32,7 +32,47 @@ class MiniProgramJsRuntime(
         pageUrl: String,
         category: MiniProgramCategory?,
         page: Int
-    ): List<MiniProgramItem> {
+    ): List<MiniProgramItem> = execute(
+        pageUrl = pageUrl,
+        categoryName = category?.name.orEmpty(),
+        page = page,
+        type = "home",
+        script = rule.findRule.substring(3)
+    ).first
+
+    fun runSearch(
+        searchUrl: String,
+        keyword: String,
+        page: Int,
+        script: String
+    ): List<MiniProgramItem> = execute(
+        pageUrl = searchUrl,
+        categoryName = keyword,
+        page = page,
+        type = "search",
+        script = script
+    ).first
+
+    /** Runs an @lazyRule script and returns the real address it resolves. */
+    fun runLazy(baseUrl: String, script: String): String {
+        val code = script.removePrefix("js:").removePrefix("JS:")
+        val (_, result) = execute(
+            pageUrl = baseUrl,
+            categoryName = "",
+            page = 1,
+            type = "lazy",
+            script = code
+        )
+        return result
+    }
+
+    private fun execute(
+        pageUrl: String,
+        categoryName: String,
+        page: Int,
+        type: String,
+        script: String
+    ): Pair<List<MiniProgramItem>, String> {
         // One budget for the whole task: page prefetch, JS execution and
         // any request() calls the rule makes all share the same deadline.
         val deadline = System.currentTimeMillis() + TIMEOUT_MS
@@ -48,6 +88,7 @@ class MiniProgramJsRuntime(
             )
         }.getOrDefault("")
 
+        var lastValue = ""
         RhinoSupport.deadline.set(deadline)
         val rhino = RhinoSupport.factory.enterContext()
         try {
@@ -58,13 +99,19 @@ class MiniProgramJsRuntime(
                 "__bridge",
                 org.mozilla.javascript.Context.javaToJS(bridge, scope)
             )
-            rhino.evaluateString(scope, prelude(pageUrl, category, page), "env", 1, null)
+            rhino.evaluateString(
+                scope,
+                prelude(pageUrl, categoryName, page, type),
+                "env",
+                1,
+                null
+            )
             val preRule = rule.preRule
             if (preRule.startsWith("js:", ignoreCase = true)) {
                 rhino.evaluateString(scope, preRule.substring(3), program.name, 1, null)
             }
-            val script = rule.findRule.substring(3)
-            rhino.evaluateString(scope, script, program.name, 1, null)
+            val value = rhino.evaluateString(scope, script, program.name, 1, null)
+            if (value is String) lastValue = value
         } catch (e: RhinoException) {
             throw IllegalStateException(
                 "规则运行出错：${e.details() ?: e.message}（第 ${e.lineNumber()} 行）"
@@ -76,7 +123,7 @@ class MiniProgramJsRuntime(
         if (bridge.items.isEmpty() && bridge.errorMessage.isNotBlank()) {
             throw IllegalStateException(bridge.errorMessage)
         }
-        return bridge.items
+        return bridge.items to bridge.resultString.ifBlank { lastValue }
     }
 
     private fun remainingMs(deadline: Long): Long =
@@ -84,8 +131,9 @@ class MiniProgramJsRuntime(
 
     private fun prelude(
         pageUrl: String,
-        category: MiniProgramCategory?,
-        page: Int
+        categoryName: String,
+        page: Int,
+        type: String
     ): String {
         val home = runCatching {
             val uri = URI(pageUrl)
@@ -94,9 +142,9 @@ class MiniProgramJsRuntime(
         return """
             var MY_URL = ${JSONObject.quote(pageUrl)};
             var MY_HOME = ${JSONObject.quote(home)};
-            var MY_TYPE = 'home';
+            var MY_TYPE = ${JSONObject.quote(type)};
             var MY_PAGE = $page;
-            var MY_CATEGORY = ${JSONObject.quote(category?.name.orEmpty())};
+            var MY_CATEGORY = ${JSONObject.quote(categoryName)};
             const my_rule = ${JSONObject.quote(rule.sourceJson)};
             const MY_RULE = JSON.parse(my_rule);
             var MY_UA = JSON.parse(__bridge.getUaObject());
@@ -295,6 +343,7 @@ class MiniProgramJsRuntime(
             (deadlineMs - System.currentTimeMillis()).coerceAtLeast(1)
         var pageCode: String = ""
         var errorMessage: String = ""
+        var resultString: String = ""
         val items = mutableListOf<MiniProgramItem>()
         private val requireCache = mutableMapOf<String, String>()
 
@@ -404,6 +453,13 @@ class MiniProgramJsRuntime(
             MiniProgramXPath.evaluate(html, exp, pageUrl)
 
         fun setResult(json: String) {
+            // Lazy rules hand back a single address string.
+            if (json.startsWith("\"")) {
+                resultString = runCatching {
+                    JSONArray("[$json]").optString(0)
+                }.getOrDefault("")
+                return
+            }
             // Rules pass either a bare array or an object wrapping it,
             // e.g. setHomeResult({data: [...]}).
             val array = extractResultArray(json)

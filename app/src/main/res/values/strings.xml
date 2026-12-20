@@ -2346,6 +2346,7 @@
     <string name="mini_programs_run_empty">没有抓到内容</string>
     <string name="mini_programs_run_retry">重试</string>
     <string name="mini_programs_back_to_top">回到顶部</string>
+    <string name="mini_programs_search_site_hint">搜索本站</string>
     <string name="mini_programs_run_menu_placeholder">更多功能即将推出</string>
     <string name="mini_programs_run_expand_categories">展开全部分类</string>
     <string name="mini_programs_run_not_found">这个小程序不存在了</string>
