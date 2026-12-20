@@ -10,7 +10,7 @@ data class BrowserTab(
     var url: String = "",
     val isIncognito: Boolean = false,
     val isRefreshLinkTab: Boolean = false,
-    val openerTabId: String? = null,
+    var openerTabId: String? = null,
     val shortcutId: String? = null,
     val previousTabId: String? = null,
     var pendingUrl: String? = null,
