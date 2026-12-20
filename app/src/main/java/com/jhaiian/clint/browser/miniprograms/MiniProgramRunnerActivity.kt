@@ -44,12 +44,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -62,6 +64,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -349,7 +352,7 @@ private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
                     text = stringResource(R.string.mini_programs_run_empty),
                     onRetry = { load(reset = true) }
                 )
-                else -> {
+                else -> Box(Modifier.fillMaxSize()) {
                     PullToRefreshBox(
                         isRefreshing = refreshing,
                         onRefresh = { load(reset = true, isRefresh = true) },
@@ -493,6 +496,29 @@ private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
                                     }
                                 }
                             }
+                        }
+                    }
+                    val showBackToTop by remember {
+                        derivedStateOf { gridState.firstVisibleItemIndex > 9 }
+                    }
+                    if (showBackToTop) {
+                        FloatingActionButton(
+                            onClick = {
+                                scope.launch { gridState.animateScrollToItem(0) }
+                            },
+                            containerColor = colors.buttonBackground,
+                            contentColor = colors.buttonIconTint,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .navigationBarsPadding()
+                                .padding(end = 20.dp, bottom = 20.dp)
+                        ) {
+                            Icon(
+                                Icons.Filled.ArrowUpward,
+                                contentDescription = stringResource(
+                                    R.string.mini_programs_back_to_top
+                                )
+                            )
                         }
                     }
                 }
