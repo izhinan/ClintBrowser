@@ -51,7 +51,7 @@ jobs:
           LOCAL_PROPERTIES: ${{ secrets.LOCAL_PROPERTIES }}
         run: |
           if [ -n "$BASE_64_SIGNING_KEY" ] && [ -n "$LOCAL_PROPERTIES" ]; then
-            printf '%s' "$BASE_64_SIGNING_KEY" | tr -d '\\n' | base64 -d > app/release_keystore.jks
+            printf '%s' "$BASE_64_SIGNING_KEY" | tr -d '[:space:]' | base64 --decode > app/release_keystore.jks
             printf '%s\\n' "$LOCAL_PROPERTIES" > local.properties
             echo "signed=true" >> "$GITHUB_OUTPUT"
           else
