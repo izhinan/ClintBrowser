@@ -245,7 +245,7 @@ private fun HomeMiniProgramCell(
                 contentAlignment = Alignment.Center
             ) {
                 val iconUrl = remember(program.source) { miniProgramIconUrl(program.source) }
-                val favicon = rememberClintFavicon("", iconUrl)
+                val favicon = rememberClintFavicon("", iconUrl ?: "")
                 if (favicon != null) {
                     Image(
                         bitmap = favicon.asImageBitmap(),
