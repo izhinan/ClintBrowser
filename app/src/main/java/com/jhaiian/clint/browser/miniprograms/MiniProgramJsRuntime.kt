@@ -47,12 +47,8 @@ class MiniProgramJsRuntime(
 
         val deadline = System.currentTimeMillis() + TIMEOUT_MS
         RhinoSupport.deadline.set(deadline)
-        val rhino = org.mozilla.javascript.Context.enter()
+        val rhino = RhinoSupport.factory.enterContext()
         try {
-            rhino.optimizationLevel = -1
-            rhino.languageVersion = org.mozilla.javascript.Context.VERSION_ES6
-            rhino.setClassShutter(RhinoSupport.classShutter)
-            rhino.instructionObserverThreshold = 10_000
             val scope = rhino.initStandardObjects()
             org.mozilla.javascript.ImporterTopLevel.init(rhino, scope, false)
             ScriptableObject.putProperty(
@@ -410,19 +406,29 @@ class MiniProgramJsRuntime(
             "java.util.ServiceLoader"
         )
 
-        init {
-            runCatching {
-                ContextFactory.initGlobal(object : ContextFactory() {
-                    override fun observeInstructionCount(
-                        cx: org.mozilla.javascript.Context,
-                        instructionCount: Int
-                    ) {
-                        val limit = deadline.get() ?: return
-                        if (System.currentTimeMillis() > limit) {
-                            throw IllegalStateException("规则运行超时了")
-                        }
-                    }
-                })
+        /**
+         * Dedicated factory instead of ContextFactory.initGlobal(), which can
+         * only be set once per process and would silently fail if anything
+         * else initialized Rhino first.
+         */
+        val factory: ContextFactory = object : ContextFactory() {
+            override fun makeContext(): org.mozilla.javascript.Context {
+                val cx = super.makeContext()
+                cx.optimizationLevel = -1
+                cx.languageVersion = org.mozilla.javascript.Context.VERSION_ES6
+                cx.setClassShutter(classShutter)
+                cx.instructionObserverThreshold = 10_000
+                return cx
+            }
+
+            override fun observeInstructionCount(
+                cx: org.mozilla.javascript.Context,
+                instructionCount: Int
+            ) {
+                val limit = deadline.get() ?: return
+                if (System.currentTimeMillis() > limit) {
+                    throw IllegalStateException("规则运行超时了")
+                }
             }
         }
     }
