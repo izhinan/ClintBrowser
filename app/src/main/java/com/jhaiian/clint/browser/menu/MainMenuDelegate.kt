@@ -58,6 +58,7 @@ import com.jhaiian.clint.ui.theme.AppearancePrefs
 import com.jhaiian.clint.ui.theme.ThemeMode
 import com.jhaiian.clint.userscripts.UserScriptState
 import com.jhaiian.clint.userscripts.UserScriptsActivity
+import com.jhaiian.clint.browser.miniprograms.MiniProgramsActivity
 import com.jhaiian.clint.util.get
 import com.jhaiian.clint.util.ignoreErrors
 import com.jhaiian.clint.util.set
@@ -124,6 +125,7 @@ internal class BrowserMenuActions(
     val onGrabber: () -> Unit = {},
     val onUserScripts: () -> Unit = {},
     val onOpenUserScriptsSettings: () -> Unit = {},
+    val onMiniPrograms: () -> Unit = {},
     val onQuiverGuard: () -> Unit = {},
     val onOpenQuiverGuardSettings: () -> Unit = {},
     val onDisableQuiverGuardForSite: () -> Unit = {},
@@ -246,6 +248,7 @@ internal fun MainActivity.buildMenuActions(dismiss: () -> Unit): BrowserMenuActi
     onGrabber = { dismiss(); openGrabber() },
     onUserScripts = { dismiss(); UserScriptState.setEnabled(this, !UserScriptState.isEnabled(this)) },
     onOpenUserScriptsSettings = { dismiss(); startActivity(Intent(this, UserScriptsActivity::class.java)) },
+    onMiniPrograms = { dismiss(); startActivity(Intent(this, MiniProgramsActivity::class.java)) },
     onQuiverGuard = { dismiss(); toggleQuiverGuard() },
     onOpenQuiverGuardSettings = { dismiss(); startActivity(Intent(this, QuiverGuardActivity::class.java)) },
     onDisableQuiverGuardForSite = { dismiss(); toggleQuiverGuardForCurrentSite() },
