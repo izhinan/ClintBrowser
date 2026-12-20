@@ -1,12 +1,13 @@
 package com.jhaiian.clint.browser.miniprograms
 
+import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
-import org.jsoup.Jsoup
-import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import java.net.URI
 import java.nio.charset.Charset
@@ -24,22 +25,27 @@ data class MiniProgramItem(
 )
 
 /**
- * A parsed 海阔视界-style mini-program rule (selector rules only for now).
+ * A parsed 海阔视界-style mini-program rule.
  *
  * Supported fields: `title`, `url` (with `fyclass` / `fypage` placeholders),
- * `class_name` / `class_url`, `find_rule` (selector chain), `headers`, `ua`.
- * `js:` rules are reported as unsupported instead of being executed.
+ * `class_name` / `class_url`, `find_rule` (selector chain or `js:` script),
+ * `preRule`, `headers`, `ua`. JS rules run in [MiniProgramJsRuntime] with a
+ * compatibility API; selector rules are fetched and parsed natively.
  */
 class MiniProgramRule private constructor(
     val title: String,
     private val urlTemplate: String,
     val categories: List<MiniProgramCategory>,
-    private val findRule: String,
-    private val headers: Map<String, String>,
-    private val userAgent: String?
+    internal val findRule: String,
+    internal val preRule: String,
+    internal val headers: Map<String, String>,
+    internal val userAgent: String?,
+    internal val sourceJson: String
 ) {
     /** True when the rule URL has a page placeholder, so more pages may exist. */
     val hasPaging: Boolean get() = urlTemplate.contains("fypage", ignoreCase = true)
+
+    val isJsRule: Boolean get() = findRule.startsWith("js:", ignoreCase = true)
 
     fun pageUrl(category: MiniProgramCategory?, page: Int): String {
         var url = urlTemplate
@@ -48,51 +54,30 @@ class MiniProgramRule private constructor(
         return url.replace(" ", "%20")
     }
 
-    suspend fun fetchItems(category: MiniProgramCategory?, page: Int): List<MiniProgramItem> {
+    suspend fun fetchItems(
+        context: Context,
+        program: MiniProgram,
+        category: MiniProgramCategory?,
+        page: Int
+    ): List<MiniProgramItem> {
         val url = pageUrl(category, page)
-        val html = withContext(Dispatchers.IO) { fetchHtml(url) }
+        if (isJsRule) {
+            return withContext(Dispatchers.Default) {
+                MiniProgramJsRuntime(context, program, this@MiniProgramRule)
+                    .runHome(url, category, page)
+            }
+        }
+        val html = withContext(Dispatchers.IO) {
+            MiniProgramHttp.fetch(url, headers, userAgent)
+        }
         return withContext(Dispatchers.Default) { parseItems(html, url) }
     }
 
-    private fun fetchHtml(url: String): String {
-        val builder = Request.Builder()
-            .url(url)
-            .header("User-Agent", userAgent ?: DEFAULT_USER_AGENT)
-            .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
-            .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
-        runCatching { URI(url) }.getOrNull()?.let { uri ->
-            if (uri.scheme != null && uri.host != null) {
-                builder.header("Referer", "${uri.scheme}://${uri.host}/")
-            }
-        }
-        headers.forEach { (name, value) ->
-            runCatching { builder.header(name, value) }
-        }
-        client.newCall(builder.build()).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw IllegalStateException("网站返回了 ${response.code}，打不开这个分类")
-            }
-            val bytes = response.body.bytes()
-            val charset = response.body.contentType()?.charset()
-                ?: detectMetaCharset(bytes)
-                ?: Charsets.UTF_8
-            return String(bytes, charset)
-        }
-    }
-
-    private fun detectMetaCharset(bytes: ByteArray): Charset? {
-        val head = String(bytes.copyOf(minOf(bytes.size, 4096)), Charsets.ISO_8859_1)
-        val name = Regex("""charset\s*=\s*["']?\s*([\w-]+)""", RegexOption.IGNORE_CASE)
-            .find(head)?.groupValues?.getOrNull(1) ?: return null
-        val normalized = if (name.equals("gb2312", ignoreCase = true)) "GBK" else name
-        return runCatching { Charset.forName(normalized) }.getOrNull()
-    }
-
     private fun parseItems(html: String, baseUrl: String): List<MiniProgramItem> {
-        val document = Jsoup.parse(html, baseUrl)
+        val document = MiniProgramSelectors.parseDocument(html, baseUrl)
         val segments = findRule.split(';').map { it.trim() }.filter { it.isNotEmpty() }
         if (segments.isEmpty()) return emptyList()
-        val elements = selectChain(document, segments.first())
+        val elements = MiniProgramSelectors.selectChain(document, segments.first())
         val fieldRules = segments.drop(1)
         return elements.mapNotNull { element -> parseItem(element, fieldRules, baseUrl) }
     }
@@ -107,10 +92,10 @@ class MiniProgramRule private constructor(
         var image = ""
         var link = ""
         fieldRules.forEach { rule ->
-            val value = fieldValue(element, rule)
+            val value = MiniProgramSelectors.fieldValue(element, rule)
             when {
-                isImageRule(rule) -> if (image.isEmpty()) image = value
-                isLinkRule(rule) -> if (link.isEmpty()) link = value
+                MiniProgramSelectors.isImageRule(rule) -> if (image.isEmpty()) image = value
+                MiniProgramSelectors.isLinkRule(rule) -> if (link.isEmpty()) link = value
                 title.isEmpty() -> title = value
                 desc.isEmpty() -> desc = value
             }
@@ -132,129 +117,26 @@ class MiniProgramRule private constructor(
         }
         title = title.replace(Regex("\\s+"), " ").trim()
         desc = desc.replace(Regex("\\s+"), " ").trim()
-        link = cleanUrl(link, baseUrl)
-        image = cleanUrl(image, baseUrl)
+        link = MiniProgramSelectors.cleanUrl(link, baseUrl)
+        image = MiniProgramSelectors.cleanUrl(image, baseUrl)
         if (title.isEmpty() && link.isEmpty()) return null
         return MiniProgramItem(title = title, imageUrl = image, desc = desc, url = link)
     }
 
-    private fun isImageRule(rule: String): Boolean {
-        val lower = rule.lowercase()
-        val last = lower.substringAfterLast("&&").trim()
-        return lower.contains("img") || last in IMAGE_ATTRS
-    }
-
-    private fun isLinkRule(rule: String): Boolean {
-        val last = rule.lowercase().substringAfterLast("&&").trim()
-        return last == "href"
-    }
-
-    /** Extracts one field value from a list element using a `a&&b&&attr` chain. */
-    private fun fieldValue(element: Element, rule: String): String {
-        val steps = rule.split("&&").map { it.trim() }.filter { it.isNotEmpty() }
-        if (steps.isEmpty()) return ""
-        val last = steps.last()
-        val lastLower = last.lowercase()
-        return when {
-            lastLower == "text" -> selectChain(element, steps.dropLast(1)).firstOrNull()
-                ?.text().orEmpty()
-            lastLower == "owntext" -> selectChain(element, steps.dropLast(1)).firstOrNull()
-                ?.ownText().orEmpty()
-            lastLower == "html" -> selectChain(element, steps.dropLast(1)).firstOrNull()
-                ?.html().orEmpty()
-            lastLower in KNOWN_ATTRS -> {
-                val target = selectChain(element, steps.dropLast(1)).firstOrNull() ?: return ""
-                val absolute = target.attr("abs:$lastLower")
-                absolute.ifBlank { target.attr(lastLower) }
-            }
-            else -> selectChain(element, steps).firstOrNull()?.text().orEmpty()
-        }.trim()
-    }
-
-    /**
-     * Applies a selector chain like `body&&.list&&li` starting from [root].
-     * A step may end with `,index` or `:eq(index)` to pick one match.
-     */
-    private fun selectChain(root: Element, steps: List<String>): List<Element> {
-        var current = listOf(root)
-        steps.forEach { rawStep ->
-            val (selector, index) = parseStep(rawStep)
-            if (selector.isEmpty()) return@forEach
-            val matched = current.flatMap { element ->
-                runCatching { element.select(selector) }.getOrDefault(emptyList())
-            }
-            current = if (index == null) {
-                matched
-            } else {
-                val picked = if (index >= 0) matched.getOrNull(index)
-                else matched.getOrNull(matched.size + index)
-                listOfNotNull(picked)
-            }
-            if (current.isEmpty()) return emptyList()
-        }
-        return current
-    }
-
-    private fun selectChain(root: Document, rule: String): List<Element> =
-        selectChain(root as Element, rule.split("&&").map { it.trim() }.filter { it.isNotEmpty() })
-
-    private fun parseStep(step: String): Pair<String, Int?> {
-        val eq = Regex("""^(.*?):eq\((-?\d+)\)$""").find(step)
-        if (eq != null) {
-            return eq.groupValues[1].trim() to eq.groupValues[2].toIntOrNull()
-        }
-        val comma = Regex("""^(.*),(-?\d+)$""").find(step)
-        if (comma != null && !comma.groupValues[1].contains('(')) {
-            return comma.groupValues[1].trim() to comma.groupValues[2].toIntOrNull()
-        }
-        return step to null
-    }
-
-    private fun cleanUrl(raw: String, baseUrl: String): String {
-        var value = raw.trim()
-        // Drop 海阔 options such as @lazyRule=... / @Headers=... after the address.
-        val at = value.indexOf('@')
-        if (at > 0 && value.substring(at).contains('=')) value = value.substring(0, at)
-        value = value.substringBefore(' ').trim()
-        if (value.isEmpty()) return ""
-        if (value.startsWith("//")) return "https:$value"
-        if (value.startsWith("http://") || value.startsWith("https://")) return value
-        return runCatching { URI(baseUrl).resolve(value).toString() }.getOrDefault(value)
-    }
-
     companion object {
-        private const val DEFAULT_USER_AGENT =
-            "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 " +
-                "(KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
-
-        private val IMAGE_ATTRS = setOf(
-            "src", "data-src", "data-original", "data-lazy-src", "poster"
-        )
-        private val KNOWN_ATTRS = IMAGE_ATTRS + setOf(
-            "href", "title", "alt", "content", "value", "data-url"
-        )
-
-        private val client = OkHttpClient.Builder()
-            .connectTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .build()
-
         /** Parses [source], throwing [IllegalArgumentException] with a readable reason. */
         fun parse(source: String): MiniProgramRule {
             val json = runCatching { JSONObject(source) }.getOrNull()
-                ?: throw IllegalArgumentException("这条规则不是 JSON，第一版还运行不了")
+                ?: throw IllegalArgumentException("这条规则不是 JSON，运行不了")
             val url = json.optString("url").trim()
             if (url.isEmpty()) throw IllegalArgumentException("规则里没有 url，找不到要打开的网站")
             if (url.startsWith("js:", ignoreCase = true)) {
-                throw IllegalArgumentException("这条规则的地址是 JS 写的，第一版还不支持")
+                throw IllegalArgumentException("这条规则的地址是 JS 写的，还不支持")
             }
             val findRule = json.optString("find_rule").trim()
                 .ifEmpty { json.optString("findRule").trim() }
             if (findRule.isEmpty()) {
                 throw IllegalArgumentException("规则里没有 find_rule，不知道怎么抓列表")
-            }
-            if (findRule.startsWith("js:", ignoreCase = true)) {
-                throw IllegalArgumentException("这条规则是 JS 规则，第一版还不支持，先支持选择器规则")
             }
             val names = json.optString("class_name").split('&').map { it.trim() }
                 .filter { it.isNotEmpty() }
@@ -267,9 +149,18 @@ class MiniProgramRule private constructor(
                 urlTemplate = url,
                 categories = categories,
                 findRule = findRule,
+                preRule = json.optString("preRule").trim(),
                 headers = parseHeaders(json),
-                userAgent = json.optString("ua").trim().takeIf { it.isNotEmpty() }
+                userAgent = resolveUserAgent(json.optString("ua").trim()),
+                sourceJson = source
             )
+        }
+
+        private fun resolveUserAgent(raw: String): String? = when {
+            raw.isEmpty() || raw.equals("auto", ignoreCase = true) -> null
+            raw.equals("mobile", ignoreCase = true) -> MiniProgramHttp.MOBILE_USER_AGENT
+            raw.equals("pc", ignoreCase = true) -> MiniProgramHttp.PC_USER_AGENT
+            else -> raw
         }
 
         private fun parseHeaders(json: JSONObject): Map<String, String> {
@@ -286,5 +177,77 @@ class MiniProgramRule private constructor(
                 }
             }
         }
+    }
+}
+
+/**
+ * Shared HTTP fetching for selector rules and the JS runtime's request API.
+ * Only http/https, with timeouts and a response size cap.
+ */
+internal object MiniProgramHttp {
+    const val MOBILE_USER_AGENT =
+        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 " +
+            "(KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+    const val PC_USER_AGENT =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+            "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+
+    private const val MAX_BYTES = 8L * 1024 * 1024
+
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .callTimeout(45, TimeUnit.SECONDS)
+        .build()
+
+    fun fetch(
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+        userAgent: String? = null,
+        method: String = "GET",
+        body: String? = null,
+        bodyContentType: String? = null,
+        charsetName: String? = null
+    ): String {
+        val uri = runCatching { URI(url) }.getOrNull()
+        require(uri != null && (uri.scheme == "http" || uri.scheme == "https")) {
+            "只允许请求 http/https 地址"
+        }
+        val builder = Request.Builder()
+            .url(url)
+            .header("User-Agent", userAgent ?: MOBILE_USER_AGENT)
+            .header("Accept", "text/html,application/xhtml+xml,application/json,*/*;q=0.8")
+            .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
+        if (uri.host != null) {
+            builder.header("Referer", "${uri.scheme}://${uri.host}/")
+        }
+        headers.forEach { (name, value) ->
+            runCatching { builder.header(name, value) }
+        }
+        if (method.equals("POST", ignoreCase = true)) {
+            val mediaType = (bodyContentType ?: "application/x-www-form-urlencoded")
+                .toMediaTypeOrNull()
+            builder.post((body ?: "").toRequestBody(mediaType))
+        }
+        client.newCall(builder.build()).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw IllegalStateException("网站返回了 ${response.code}，打不开这个分类")
+            }
+            val bytes = response.body.bytes()
+            require(bytes.size <= MAX_BYTES) { "网站返回的内容太大了" }
+            val charset = charsetName?.let { runCatching { Charset.forName(it) }.getOrNull() }
+                ?: response.body.contentType()?.charset()
+                ?: detectMetaCharset(bytes)
+                ?: Charsets.UTF_8
+            return String(bytes, charset)
+        }
+    }
+
+    private fun detectMetaCharset(bytes: ByteArray): Charset? {
+        val head = String(bytes.copyOf(minOf(bytes.size, 4096)), Charsets.ISO_8859_1)
+        val name = Regex("""charset\s*=\s*["']?\s*([\w-]+)""", RegexOption.IGNORE_CASE)
+            .find(head)?.groupValues?.getOrNull(1) ?: return null
+        val normalized = if (name.equals("gb2312", ignoreCase = true)) "GBK" else name
+        return runCatching { Charset.forName(normalized) }.getOrNull()
     }
 }

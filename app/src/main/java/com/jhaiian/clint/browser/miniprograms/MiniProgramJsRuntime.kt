@@ -1,0 +1,408 @@
+package com.jhaiian.clint.browser.miniprograms
+
+import android.content.Context
+import android.util.Base64
+import android.util.Log
+import org.json.JSONArray
+import org.json.JSONObject
+import org.jsoup.Jsoup
+import org.mozilla.javascript.ClassShutter
+import org.mozilla.javascript.ContextFactory
+import org.mozilla.javascript.RhinoException
+import org.mozilla.javascript.ScriptableObject
+import java.net.URI
+import java.net.URLDecoder
+import java.net.URLEncoder
+import java.security.MessageDigest
+import javax.xml.xpath.XPathConstants
+import javax.xml.xpath.XPathFactory
+import org.xml.sax.InputSource
+import java.io.StringReader
+import javax.xml.parsers.DocumentBuilderFactory
+
+/**
+ * Runs 海阔视界-style `js:` rules with Rhino, the same engine the original
+ * uses, plus a compatibility API implemented for Clint. Only the core APIs
+ * needed to turn a website into a list are provided; high-risk originals
+ * such as javaContext/javaLoader/loadJavaClass are deliberately not exposed.
+ */
+class MiniProgramJsRuntime(
+    context: Context,
+    private val program: MiniProgram,
+    private val rule: MiniProgramRule
+) {
+    private val appContext = context.applicationContext
+
+    fun runHome(
+        pageUrl: String,
+        category: MiniProgramCategory?,
+        page: Int
+    ): List<MiniProgramItem> {
+        val bridge = Bridge(appContext, program, rule, pageUrl)
+        // 海阔 fetches the list page first and lets the rule read it via
+        // getResCode()/getCode(); rules may also request pages themselves.
+        bridge.pageCode = runCatching {
+            MiniProgramHttp.fetch(pageUrl, rule.headers, rule.userAgent)
+        }.getOrDefault("")
+
+        val deadline = System.currentTimeMillis() + TIMEOUT_MS
+        RhinoSupport.deadline.set(deadline)
+        val rhino = org.mozilla.javascript.Context.enter()
+        try {
+            rhino.optimizationLevel = -1
+            rhino.languageVersion = org.mozilla.javascript.Context.VERSION_ES6
+            rhino.setClassShutter(RhinoSupport.classShutter)
+            rhino.instructionObserverThreshold = 10_000
+            val scope = rhino.initStandardObjects()
+            org.mozilla.javascript.ImporterTopLevel.init(rhino, scope, false)
+            ScriptableObject.putProperty(
+                scope,
+                "__bridge",
+                org.mozilla.javascript.Context.javaToJS(bridge, scope)
+            )
+            rhino.evaluateString(scope, prelude(pageUrl, category, page), "env", 1, null)
+            val preRule = rule.preRule
+            if (preRule.startsWith("js:", ignoreCase = true)) {
+                rhino.evaluateString(scope, preRule.substring(3), program.name, 1, null)
+            }
+            val script = rule.findRule.substring(3)
+            rhino.evaluateString(scope, script, program.name, 1, null)
+        } catch (e: RhinoException) {
+            throw IllegalStateException(
+                "规则运行出错：${e.details() ?: e.message}（第 ${e.lineNumber()} 行）"
+            )
+        } finally {
+            org.mozilla.javascript.Context.exit()
+            RhinoSupport.deadline.remove()
+        }
+        if (bridge.items.isEmpty() && bridge.errorMessage.isNotBlank()) {
+            throw IllegalStateException(bridge.errorMessage)
+        }
+        return bridge.items
+    }
+
+    private fun prelude(
+        pageUrl: String,
+        category: MiniProgramCategory?,
+        page: Int
+    ): String {
+        val home = runCatching {
+            val uri = URI(pageUrl)
+            "${uri.scheme}://${uri.host}/"
+        }.getOrDefault("")
+        return """
+            var MY_URL = ${JSONObject.quote(pageUrl)};
+            var MY_HOME = ${JSONObject.quote(home)};
+            var MY_TYPE = 'home';
+            var MY_PAGE = $page;
+            var MY_CATEGORY = ${JSONObject.quote(category?.name.orEmpty())};
+            const my_rule = ${JSONObject.quote(rule.sourceJson)};
+            const MY_RULE = JSON.parse(my_rule);
+            var MY_UA = JSON.parse(__bridge.getUaObject());
+            var MOBILE_UA = MY_UA.mobileUa;
+            var PC_UA = MY_UA.pcUa;
+            function request(url, options) {
+                return __bridge.request(String(url), options ? JSON.stringify(options) : '');
+            }
+            function fetch(url, options) { return request(url, options); }
+            function post(url, options) {
+                var o = (typeof options === 'string') ? {body: options} : (options || {});
+                o.method = 'POST';
+                return request(url, o);
+            }
+            function postRequest(url, options) { return post(url, options); }
+            function buildUrl(url, options) { return String(url); }
+            function fetchCookie(url, options) {
+                return __bridge.fetchCookie(String(url), options ? JSON.stringify(options) : '');
+            }
+            function getResCode() { return __bridge.getCode(); }
+            function getCode() { return __bridge.getCode(); }
+            function getUrl() { return MY_URL; }
+            function getRule() { return my_rule; }
+            function getHome(url) { return __bridge.getHome(url ? String(url) : MY_URL); }
+            function pdfh(html, rule) { return __bridge.pdfh(String(html), String(rule)); }
+            function pdfa(html, rule) { return JSON.parse(__bridge.pdfa(String(html), String(rule))); }
+            function pd(html, rule, base) {
+                return __bridge.pd(String(html), String(rule), base ? String(base) : MY_URL);
+            }
+            function xpath(html, exp) { return __bridge.xpath(String(html), String(exp)); }
+            function xpa(html, exp) { return JSON.parse(__bridge.xpa(String(html), String(exp))); }
+            function setResult(data) { __bridge.setResult(JSON.stringify(data || [])); }
+            function setHomeResult(data) { setResult(data); }
+            function setSearchResult(data) { setResult(data); }
+            function setStrResult(data) { __bridge.setError(''); }
+            function error(msg) { __bridge.setError(String(msg)); }
+            function log(msg) { __bridge.log(String(msg)); }
+            function toast(msg) { __bridge.log(String(msg)); }
+            function getVar(key, defaultVal) {
+                if (key && typeof key === 'object') {
+                    return __bridge.getVar(String(key.key), key.defaultValue != null ? String(key.defaultValue) : '');
+                }
+                return __bridge.getVar(String(key), defaultVal != null ? String(defaultVal) : '');
+            }
+            function putVar(key, value) {
+                if (key && typeof key === 'object') {
+                    __bridge.putVar(String(key.key), key.value != null ? String(key.value) : '');
+                } else {
+                    __bridge.putVar(String(key), value != null ? String(value) : '');
+                }
+            }
+            function putVar2(key, value) { putVar(key, value); }
+            function clearVar(key) { __bridge.clearVar(String(key)); }
+            function getMyVar(key, defaultVal) { return getVar(key, defaultVal); }
+            function putMyVar(key, value) { putVar(key, value); }
+            function clearMyVar(key) { clearVar(key); }
+            function getItem(key, defaultVal) { return getVar(key, defaultVal); }
+            function setItem(key, value) { putVar(key, value); }
+            function clearItem(key) { clearVar(key); }
+            function md5(str) { return __bridge.md5(String(str)); }
+            function base64Encode(str) { return __bridge.base64Encode(String(str)); }
+            function base64Decode(str) { return __bridge.base64Decode(String(str)); }
+            function encodeStr(str, charset) {
+                return __bridge.encodeStr(String(str), charset ? String(charset) : 'UTF-8');
+            }
+            function decodeStr(str, charset) {
+                return __bridge.decodeStr(String(str), charset ? String(charset) : 'UTF-8');
+            }
+            function require(url) {
+                var code = __bridge.requireCode(String(url));
+                return eval(code);
+            }
+            function rc(url) { return require(url); }
+            function getUaObject() { return __bridge.getUaObject(); }
+            function $(url) {
+                var base = url ? String(url) : 'hiker://empty';
+                return {
+                    rule: function(fun) { return base + '@rule=js:' + fun.toString(); },
+                    lazyRule: function(fun) { return base + '@lazyRule=.js:' + fun.toString(); },
+                    x5Rule: function(fun) { return 'x5WebView://' + fun.toString(); },
+                    param: function() { return base; }
+                };
+            }
+        """.trimIndent()
+    }
+
+    /** Java side of the compatibility API. Public for Rhino reflection. */
+    class Bridge(
+        private val context: Context,
+        private val program: MiniProgram,
+        private val rule: MiniProgramRule,
+        private val pageUrl: String
+    ) {
+        var pageCode: String = ""
+        var errorMessage: String = ""
+        val items = mutableListOf<MiniProgramItem>()
+        private val requireCache = mutableMapOf<String, String>()
+
+        private val vars by lazy {
+            context.getSharedPreferences(
+                "clint_mini_program_vars_${program.id}",
+                Context.MODE_PRIVATE
+            )
+        }
+
+        fun getCode(): String = pageCode
+
+        fun getUaObject(): String = JSONObject()
+            .put("mobileUa", MiniProgramHttp.MOBILE_USER_AGENT)
+            .put("pcUa", MiniProgramHttp.PC_USER_AGENT)
+            .toString()
+
+        fun getHome(url: String): String = runCatching {
+            val uri = URI(url)
+            "${uri.scheme}://${uri.host}/"
+        }.getOrDefault("")
+
+        fun request(url: String, optionsJson: String): String {
+            val options = parseOptions(optionsJson)
+            val headers = rule.headers.toMutableMap()
+            options.optJSONObject("headers")?.let { obj ->
+                obj.keys().forEach { key -> headers[key] = obj.optString(key) }
+            }
+            val method = options.optString("method", "GET")
+            val body = options.optString("body").ifEmpty { options.optString("data") }
+                .takeIf { it.isNotEmpty() }
+            val contentType = headers.entries
+                .firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }?.value
+            val result = MiniProgramHttp.fetch(
+                url = url,
+                headers = headers,
+                userAgent = rule.userAgent,
+                method = method,
+                body = body,
+                bodyContentType = contentType,
+                charsetName = options.optString("charset").takeIf { it.isNotBlank() }
+            )
+            return if (options.optBoolean("withHeaders", false)) {
+                JSONObject().put("body", result).put("headers", JSONObject()).toString()
+            } else {
+                result
+            }
+        }
+
+        fun fetchCookie(url: String, optionsJson: String): String {
+            // Cookies are not shared with the browser yet; return empty so
+            // rules that only read it keep running.
+            return ""
+        }
+
+        fun requireCode(url: String): String =
+            requireCache.getOrPut(url) {
+                MiniProgramHttp.fetch(url, rule.headers, rule.userAgent)
+            }
+
+        fun pdfh(html: String, rule: String): String {
+            val document = MiniProgramSelectors.parseDocument(html, pageUrl)
+            return MiniProgramSelectors.fieldValue(document, rule)
+        }
+
+        fun pdfa(html: String, rule: String): String {
+            val document = MiniProgramSelectors.parseDocument(html, pageUrl)
+            val elements = MiniProgramSelectors.selectChain(document, rule)
+            return JSONArray(elements.map { it.outerHtml() }).toString()
+        }
+
+        fun pd(html: String, rule: String, base: String): String {
+            val document = MiniProgramSelectors.parseDocument(html, base)
+            val value = MiniProgramSelectors.fieldValue(document, rule)
+            return MiniProgramSelectors.cleanUrl(value, base)
+        }
+
+        fun xpath(html: String, exp: String): String =
+            runCatching { evaluateXPath(html, exp).firstOrNull().orEmpty() }
+                .getOrDefault("")
+
+        fun xpa(html: String, exp: String): String =
+            JSONArray(runCatching { evaluateXPath(html, exp) }.getOrDefault(emptyList()))
+                .toString()
+
+        private fun evaluateXPath(html: String, exp: String): List<String> {
+            val factory = DocumentBuilderFactory.newInstance().apply {
+                isNamespaceAware = false
+                runCatching {
+                    setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+                }
+            }
+            val document = factory.newDocumentBuilder()
+                .parse(InputSource(StringReader(html)))
+            val nodes = XPathFactory.newInstance().newXPath()
+                .evaluate(exp, document, XPathConstants.NODESET) as org.w3c.dom.NodeList
+            return (0 until nodes.length).map { nodes.item(it).textContent.orEmpty() }
+        }
+
+        fun setResult(json: String) {
+            val array = runCatching { JSONArray(json) }.getOrNull() ?: return
+            items.clear()
+            for (index in 0 until array.length()) {
+                val obj = array.optJSONObject(index) ?: continue
+                val title = stripTags(obj.optString("title"))
+                val desc = stripTags(obj.optString("desc"))
+                val image = listOf("pic_url", "img", "picUrl", "image", "pic")
+                    .firstNotNullOfOrNull { key ->
+                        obj.optString(key).takeIf { it.isNotBlank() }
+                    }.orEmpty()
+                val url = MiniProgramSelectors.cleanUrl(obj.optString("url"), pageUrl)
+                if (title.isEmpty() && url.isEmpty()) continue
+                items += MiniProgramItem(
+                    title = title,
+                    imageUrl = MiniProgramSelectors.cleanUrl(image, pageUrl),
+                    desc = desc,
+                    url = url
+                )
+            }
+        }
+
+        fun setError(message: String) {
+            errorMessage = message
+        }
+
+        fun log(message: String) {
+            Log.d("MiniProgramRule", "${program.name}: $message")
+        }
+
+        fun getVar(key: String, defaultValue: String): String =
+            vars.getString(key, defaultValue) ?: defaultValue
+
+        fun putVar(key: String, value: String) {
+            vars.edit().putString(key, value).apply()
+        }
+
+        fun clearVar(key: String) {
+            vars.edit().remove(key).apply()
+        }
+
+        fun md5(str: String): String =
+            MessageDigest.getInstance("MD5")
+                .digest(str.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+
+        fun base64Encode(str: String): String =
+            Base64.encodeToString(str.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+
+        fun base64Decode(str: String): String = runCatching {
+            String(Base64.decode(str, Base64.DEFAULT), Charsets.UTF_8)
+        }.getOrDefault("")
+
+        fun encodeStr(str: String, charset: String): String =
+            runCatching { URLEncoder.encode(str, charset) }.getOrDefault(str)
+
+        fun decodeStr(str: String, charset: String): String =
+            runCatching { URLDecoder.decode(str, charset) }.getOrDefault(str)
+
+        private fun parseOptions(optionsJson: String): JSONObject {
+            if (optionsJson.isBlank()) return JSONObject()
+            return runCatching { JSONObject(optionsJson) }.getOrDefault(JSONObject())
+        }
+
+        private fun stripTags(raw: String): String =
+            Jsoup.parse(raw).text().replace(Regex("\\s+"), " ").trim()
+    }
+
+    private object RhinoSupport {
+        val deadline = ThreadLocal<Long>()
+
+        val classShutter = ClassShutter { className ->
+            className in ALLOWED_CLASSES ||
+                className.startsWith("java.util.") && className !in DENIED_CLASSES
+        }
+
+        private val ALLOWED_CLASSES = setOf(
+            "java.lang.String",
+            "java.lang.Boolean",
+            "java.lang.Byte",
+            "java.lang.Character",
+            "java.lang.Double",
+            "java.lang.Float",
+            "java.lang.Integer",
+            "java.lang.Long",
+            "java.lang.Math",
+            "java.lang.Number",
+            "java.lang.Short",
+            "java.lang.StringBuffer",
+            "java.lang.StringBuilder"
+        )
+        private val DENIED_CLASSES = setOf(
+            "java.util.ServiceLoader"
+        )
+
+        init {
+            runCatching {
+                ContextFactory.initGlobal(object : ContextFactory() {
+                    override fun observeInstructionCount(
+                        cx: org.mozilla.javascript.Context,
+                        instructionCount: Int
+                    ) {
+                        val limit = deadline.get() ?: return
+                        if (System.currentTimeMillis() > limit) {
+                            throw IllegalStateException("规则运行超时了")
+                        }
+                    }
+                })
+            }
+        }
+    }
+
+    private companion object {
+        const val TIMEOUT_MS = 30_000L
+    }
+}

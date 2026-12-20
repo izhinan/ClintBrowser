@@ -158,7 +158,12 @@ private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
         if (reset) error = null
         scope.launch {
             try {
-                val fetched = activeRule.fetchItems(category, requestPage)
+                val fetched = activeRule.fetchItems(
+                    context,
+                    program ?: return@launch,
+                    category,
+                    requestPage
+                )
                 if (requestGeneration != generation) return@launch
                 if (reset) {
                     items = fetched.distinctBy { it.url + it.title }
