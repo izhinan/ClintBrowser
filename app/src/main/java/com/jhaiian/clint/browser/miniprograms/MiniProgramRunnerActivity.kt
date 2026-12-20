@@ -13,6 +13,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -76,6 +81,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -149,19 +159,41 @@ private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
     val scope = rememberCoroutineScope()
     val gridState = rememberLazyGridState()
     var showBackToTop by remember { mutableStateOf(false) }
-    LaunchedEffect(gridState) {
-        var lastPosition = 0
-        snapshotFlow {
-            gridState.firstVisibleItemIndex * 10000 +
-                gridState.firstVisibleItemScrollOffset
-        }.collect { position ->
-            showBackToTop = when {
-                gridState.firstVisibleItemIndex <= 9 -> false
-                position < lastPosition -> true
-                position > lastPosition -> false
-                else -> showBackToTop
+    val density = LocalDensity.current
+    val backToTopScrollConnection = remember(density) {
+        object : NestedScrollConnection {
+            private var accumulated = 0f
+            private val threshold = with(density) { 48.dp.toPx() }
+
+            override fun onPreScroll(
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                val delta = available.y
+                if (delta != 0f) {
+                    if ((delta > 0) != (accumulated > 0)) accumulated = 0f
+                    accumulated += delta
+                    when {
+                        // Scrolling up past the threshold reveals the button,
+                        // scrolling down past it hides it again.
+                        accumulated > threshold &&
+                            gridState.firstVisibleItemIndex > 9 -> {
+                            showBackToTop = true
+                            accumulated = 0f
+                        }
+                        accumulated < -threshold -> {
+                            showBackToTop = false
+                            accumulated = 0f
+                        }
+                    }
+                }
+                return Offset.Zero
             }
-            lastPosition = position
+        }
+    }
+    LaunchedEffect(gridState) {
+        snapshotFlow { gridState.firstVisibleItemIndex }.collect { index ->
+            if (index <= 9) showBackToTop = false
         }
     }
     val pullState = rememberPullToRefreshState()
@@ -388,7 +420,10 @@ private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(3),
                             state = gridState,
-                            modifier = Modifier.fillMaxSize().navigationBarsPadding(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .navigationBarsPadding()
+                                .nestedScroll(backToTopScrollConnection),
                             contentPadding = PaddingValues(12.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -515,17 +550,21 @@ private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
                             }
                         }
                     }
-                    if (showBackToTop) {
+                    AnimatedVisibility(
+                        visible = showBackToTop,
+                        enter = fadeIn() + scaleIn(),
+                        exit = fadeOut() + scaleOut(),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .navigationBarsPadding()
+                            .padding(end = 20.dp, bottom = 24.dp)
+                    ) {
                         FloatingActionButton(
                             onClick = {
                                 scope.launch { gridState.animateScrollToItem(0) }
                             },
                             containerColor = colors.buttonBackground,
-                            contentColor = colors.buttonIconTint,
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .navigationBarsPadding()
-                                .padding(end = 20.dp, bottom = 24.dp)
+                            contentColor = colors.buttonIconTint
                         ) {
                             Icon(
                                 Icons.Filled.ArrowUpward,
