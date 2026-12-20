@@ -1,6 +1,9 @@
 name: Build Clint Browser
 
 on:
+  push:
+    branches:
+      - feature/mini-programs
   workflow_dispatch:
 
 env:
