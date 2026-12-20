@@ -27,7 +27,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.jhaiian.clint"
+        applicationId = "com.izhinan.clintbrowser"
         minSdk = 26
         targetSdk = 37
         versionCode = 51
