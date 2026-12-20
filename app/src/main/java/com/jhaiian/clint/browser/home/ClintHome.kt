@@ -39,6 +39,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.CompositionLocalProvider
@@ -96,6 +97,9 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.jhaiian.clint.browser.miniprograms.MiniProgram
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.jhaiian.clint.browser.miniprograms.MiniProgramSettings
 import com.jhaiian.clint.browser.miniprograms.MiniProgramStore
 import com.jhaiian.clint.browser.menu.onMenuBookmarks
@@ -221,6 +225,26 @@ internal fun ClintHomeScreen(activity: MainActivity, state: MainUiState, modifie
         tiles = loadHomeTiles(context, tileProfile)
         recent = loadRecentSites(context)
         reloadMiniPrograms()
+    }
+    // Keep the mini programs section in sync without a manual refresh:
+    // react to switch/program changes and to returning from other pages.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(context, lifecycleOwner, isIncognito) {
+        if (!isIncognito) {
+            val stopObserving = MiniProgramSettings.observeChanges(context) {
+                scope.launch(Dispatchers.Main) { reloadMiniPrograms() }
+            }
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) reloadMiniPrograms()
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose {
+                stopObserving()
+                lifecycleOwner.lifecycle.removeObserver(observer)
+            }
+        } else {
+            onDispose { }
+        }
     }
     LaunchedEffect(Unit) { revealed = true }
     val reveal by animateFloatAsState(

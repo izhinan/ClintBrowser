@@ -36,6 +36,20 @@ object MiniProgramSettings {
             .putBoolean(KEY_ENABLED, enabled)
             .apply()
     }
+
+    /**
+     * Calls [onChange] whenever the master switch or the stored programs
+     * change, so the home page can refresh itself. Returns a function that
+     * stops observing; keep it referenced while observing.
+     */
+    fun observeChanges(context: Context, onChange: () -> Unit): () -> Unit {
+        val preferences = context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val listener = android.content.SharedPreferences
+            .OnSharedPreferenceChangeListener { _, _ -> onChange() }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        return { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
 }
 
 class MiniProgramStore(context: Context) {
