@@ -35,7 +35,8 @@ fun RowScope.ClintSearchField(
     onQueryChange: (String) -> Unit,
     hint: String,
     onClose: () -> Unit,
-    autoFocus: Boolean = true
+    autoFocus: Boolean = true,
+    onSearch: (() -> Unit)? = null
 ) {
     val colors = LocalClintColors.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -55,7 +56,10 @@ fun RowScope.ClintSearchField(
         textStyle = TextStyle(color = colors.onSurface, fontSize = 16.sp),
         cursorBrush = SolidColor(colors.primary),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        onKeyboardAction = { keyboardController?.hide() },
+        onKeyboardAction = {
+            keyboardController?.hide()
+            onSearch?.invoke()
+        },
         decorator = TextFieldDecorator { inner ->
             if (state.text.isEmpty()) {
                 Text(hint, color = colors.secondaryText, fontSize = 16.sp)

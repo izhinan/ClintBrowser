@@ -102,7 +102,6 @@ import com.jhaiian.clint.ui.listscreen.ListMenuItem
 import com.jhaiian.clint.ui.theme.ClintComposeTheme
 import com.jhaiian.clint.ui.theme.LocalClintColors
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -366,14 +365,6 @@ private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
         if (rule != null) load(reset = true)
     }
 
-    LaunchedEffect(searchQuery, searchMode) {
-        if (!searchMode) return@LaunchedEffect
-        val keyword = searchQuery.trim()
-        if (keyword.isEmpty() || keyword == searchKeyword) return@LaunchedEffect
-        delay(700)
-        searchKeyword = keyword
-        load(reset = true)
-    }
 
     LaunchedEffect(gridState, items.size, endReached, loading) {
         snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
@@ -496,6 +487,13 @@ private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
                                 searchQuery = ""
                                 if (searchKeyword != null) {
                                     searchKeyword = null
+                                    load(reset = true)
+                                }
+                            },
+                            onSearch = {
+                                val keyword = searchQuery.trim()
+                                if (keyword.isNotEmpty() && keyword != searchKeyword) {
+                                    searchKeyword = keyword
                                     load(reset = true)
                                 }
                             }
