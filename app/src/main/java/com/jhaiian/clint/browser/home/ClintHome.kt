@@ -177,7 +177,13 @@ internal suspend fun loadRecentSites(context: Context): List<HomeSite> =
         val history = runCatching { SearchHistoryManager.getRecent(context) }.getOrElse { emptyList() }
         history
             .filter { it.query.startsWith("http") && !isClintHomeUrl(it.query) }
-            .distinctBy { hostOf(it.query) }
+            .distinctBy { entry ->
+                // Mini program tabs share one internal host; keep each
+                // program as its own recent entry instead of collapsing.
+                if (com.jhaiian.clint.browser.miniprograms
+                        .miniProgramIdFromUrl(entry.query) != null
+                ) entry.query else hostOf(entry.query)
+            }
             .take(RECENT_LOAD_LIMIT)
             .map { HomeSite(it.query, it.title, "") }
     }
