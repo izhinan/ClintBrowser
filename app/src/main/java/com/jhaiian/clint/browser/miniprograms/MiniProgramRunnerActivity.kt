@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.util.LruCache
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -463,6 +464,17 @@ private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
         )
     }
 
+    fun closeSearch() {
+        searchMode = false
+        searchQuery = ""
+        if (searchKeyword != null) {
+            searchKeyword = null
+            load(reset = true)
+        }
+    }
+
+    BackHandler(enabled = searchMode) { closeSearch() }
+
     Surface(color = colors.background, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             Surface(color = colors.surface, shadowElevation = 4.dp, modifier = Modifier.statusBarsPadding()) {
@@ -482,14 +494,7 @@ private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
                             query = searchQuery,
                             onQueryChange = { searchQuery = it },
                             hint = stringResource(R.string.mini_programs_search_site_hint),
-                            onClose = {
-                                searchMode = false
-                                searchQuery = ""
-                                if (searchKeyword != null) {
-                                    searchKeyword = null
-                                    load(reset = true)
-                                }
-                            },
+                            onClose = { closeSearch() },
                             onSearch = {
                                 val keyword = searchQuery.trim()
                                 if (keyword.isNotEmpty() && keyword != searchKeyword) {
