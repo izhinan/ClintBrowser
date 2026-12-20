@@ -13,11 +13,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -82,6 +78,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -702,21 +699,28 @@ private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
                             }
                         }
                     }
-                    AnimatedVisibility(
-                        visible = showBackToTop,
-                        enter = fadeIn() + scaleIn(),
-                        exit = fadeOut() + scaleOut(),
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .navigationBarsPadding()
-                            .padding(end = 20.dp, bottom = 24.dp)
-                    ) {
+                    val backToTopAlpha by animateFloatAsState(
+                        targetValue = if (showBackToTop) 1f else 0f,
+                        label = "backToTopAlpha"
+                    )
+                    if (backToTopAlpha > 0f) {
                         FloatingActionButton(
                             onClick = {
-                                scope.launch { gridState.animateScrollToItem(0) }
+                                if (showBackToTop) {
+                                    scope.launch { gridState.animateScrollToItem(0) }
+                                }
                             },
                             containerColor = colors.buttonBackground,
-                            contentColor = colors.buttonIconTint
+                            contentColor = colors.buttonIconTint,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .navigationBarsPadding()
+                                .padding(end = 20.dp, bottom = 24.dp)
+                                .graphicsLayer {
+                                    alpha = backToTopAlpha
+                                    scaleX = 0.8f + 0.2f * backToTopAlpha
+                                    scaleY = 0.8f + 0.2f * backToTopAlpha
+                                }
                         ) {
                             Icon(
                                 Icons.Filled.ArrowUpward,
