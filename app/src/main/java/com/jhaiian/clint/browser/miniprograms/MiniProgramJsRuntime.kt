@@ -388,6 +388,8 @@ class MiniProgramJsRuntime(
         }
 
         private val ALLOWED_CLASSES = setOf(
+            // The bridge object itself, exposed to rules as __bridge.
+            "com.jhaiian.clint.browser.miniprograms.MiniProgramJsRuntime\$Bridge",
             "java.lang.String",
             "java.lang.Boolean",
             "java.lang.Byte",
