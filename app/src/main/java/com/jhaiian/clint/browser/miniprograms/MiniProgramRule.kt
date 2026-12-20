@@ -233,14 +233,30 @@ internal object MiniProgramHttp {
             if (!response.isSuccessful) {
                 throw IllegalStateException("网站返回了 ${response.code}，打不开这个分类")
             }
-            val bytes = response.body.bytes()
-            require(bytes.size <= MAX_BYTES) { "网站返回的内容太大了" }
+            val bytes = readLimited(response.body.byteStream())
             val charset = charsetName?.let { runCatching { Charset.forName(it) }.getOrNull() }
                 ?: response.body.contentType()?.charset()
                 ?: detectMetaCharset(bytes)
                 ?: Charsets.UTF_8
             return String(bytes, charset)
         }
+    }
+
+    /** Streams the body and aborts as soon as it exceeds the size cap. */
+    private fun readLimited(stream: java.io.InputStream): ByteArray {
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(64 * 1024)
+        var total = 0L
+        stream.use { input ->
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                total += read
+                require(total <= MAX_BYTES) { "网站返回的内容太大了" }
+                output.write(buffer, 0, read)
+            }
+        }
+        return output.toByteArray()
     }
 
     private fun detectMetaCharset(bytes: ByteArray): Charset? {
