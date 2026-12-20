@@ -1,5 +1,7 @@
 package com.jhaiian.clint.browser.home
 
+import android.content.Intent
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -47,6 +49,7 @@ import com.jhaiian.clint.browser.miniprograms.MiniProgram
 import com.jhaiian.clint.browser.MainActivity
 import com.jhaiian.clint.browser.delegates.openMiniProgramTab
 import com.jhaiian.clint.browser.miniprograms.MiniProgramStore
+import com.jhaiian.clint.browser.miniprograms.MiniProgramsActivity
 import com.jhaiian.clint.ui.ClintDialog
 import com.jhaiian.clint.ui.ClintDialogActionFooter
 import com.jhaiian.clint.ui.ClintOutlinedTextField
@@ -101,7 +104,15 @@ internal fun HomeMiniProgramsSection(
                 rowCells.forEach { program ->
                     Box(Modifier.weight(1f)) {
                         if (program == null) {
-                            HomeMiniProgramAddCell(desktop = desktop, onClick = { showAddChoice = true })
+                            HomeMiniProgramAddCell(
+                                desktop = desktop,
+                                onClick = { showAddChoice = true },
+                                onLongClick = {
+                                    context.startActivity(
+                                        Intent(context, MiniProgramsActivity::class.java)
+                                    )
+                                }
+                            )
                         } else {
                             HomeMiniProgramCell(
                                 program = program,
@@ -280,8 +291,13 @@ private fun HomeMiniProgramCell(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun HomeMiniProgramAddCell(desktop: Boolean, onClick: () -> Unit) {
+private fun HomeMiniProgramAddCell(
+    desktop: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
     val colors = LocalClintColors.current
     val cardAlpha = LocalHomeCardAlpha.current
     val style = LocalHomeTileStyle.current
@@ -292,7 +308,7 @@ private fun HomeMiniProgramAddCell(desktop: Boolean, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(if (desktop) 20.dp else 16.dp))
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(vertical = if (desktop) 16.dp else 8.dp, horizontal = if (desktop) 8.dp else 0.dp)
     ) {
         Box(
