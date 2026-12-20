@@ -102,6 +102,9 @@ class MiniProgramsActivity : ComponentActivity() {
                     masterEnabledInitially = MiniProgramSettings.isEnabled(this),
                     onMasterEnabledChange = { MiniProgramSettings.setEnabled(this, it) },
                     onImportFile = { openRule.launch(arrayOf("text/*", "application/json")) },
+                    onRunProgram = { program ->
+                        startActivity(MiniProgramRunnerActivity.intent(this, program.id))
+                    },
                     onExit = { finish() }
                 )
             }
@@ -116,6 +119,7 @@ private fun MiniProgramsScreen(
     masterEnabledInitially: Boolean,
     onMasterEnabledChange: (Boolean) -> Unit,
     onImportFile: () -> Unit,
+    onRunProgram: (MiniProgram) -> Unit,
     onExit: () -> Unit
 ) {
     val colors = LocalClintColors.current
@@ -270,7 +274,7 @@ private fun MiniProgramsScreen(
                             MiniProgramRow(
                                 program = program,
                                 masterEnabled = masterEnabled,
-                                onClick = { openEditor(program) },
+                                onClick = { onRunProgram(program) },
                                 onToggleEnabled = { enabled ->
                                     store.setEnabled(program.id, enabled)
                                     refresh++

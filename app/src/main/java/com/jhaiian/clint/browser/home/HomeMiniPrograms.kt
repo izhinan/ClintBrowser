@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.miniprograms.MiniProgram
+import com.jhaiian.clint.browser.miniprograms.MiniProgramRunnerActivity
 import com.jhaiian.clint.browser.miniprograms.MiniProgramStore
 import com.jhaiian.clint.ui.rememberClintFavicon
 import com.jhaiian.clint.ui.theme.LocalClintColors
@@ -101,7 +102,11 @@ internal fun HomeMiniProgramsSection(
                             HomeMiniProgramCell(
                                 program = program,
                                 desktop = desktop,
-                                onClick = { openEditor(program) },
+                                onClick = {
+                                    context.startActivity(
+                                        MiniProgramRunnerActivity.intent(context, program.id)
+                                    )
+                                },
                                 onLongClick = { menuId = program.id }
                             ) {
                                 if (menuId == program.id) {

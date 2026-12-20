@@ -8,8 +8,8 @@ import java.util.UUID
 /**
  * Local storage for imported mini-program definitions.
  *
- * The source is stored as text and is not executed by this class. Execution must
- * happen in a separately restricted WebView/JavaScript bridge.
+ * The source is stored as text; [MiniProgramRule] parses and runs selector
+ * rules, and JavaScript rules are not executed.
  */
 data class MiniProgram(
     val id: String,

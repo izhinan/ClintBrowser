@@ -1,0 +1,563 @@
+package com.jhaiian.clint.browser.miniprograms
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Bundle
+import android.util.LruCache
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.jhaiian.clint.R
+import com.jhaiian.clint.browser.MainActivity
+import com.jhaiian.clint.downloads.FilterChipPill
+import com.jhaiian.clint.ui.ClintDropdownMenu
+import com.jhaiian.clint.ui.theme.ClintComposeTheme
+import com.jhaiian.clint.ui.theme.LocalClintColors
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.util.concurrent.TimeUnit
+
+/**
+ * Runs one mini program: title bar with a (placeholder) overflow menu, a row of
+ * category pills, and a three-column grid of cover + title cards, following the
+ * structure of the original 海阔视界 running page in Clint's own styling.
+ * Tapping a card opens its address in the browser like a normal page.
+ */
+class MiniProgramRunnerActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val programId = intent.getStringExtra(EXTRA_PROGRAM_ID).orEmpty()
+        val program = MiniProgramStore(this).find(programId)
+        setContent {
+            ClintComposeTheme {
+                MiniProgramRunnerScreen(program = program, onExit = { finish() })
+            }
+        }
+    }
+
+    companion object {
+        private const val EXTRA_PROGRAM_ID = "extra_mini_program_id"
+
+        fun intent(context: Context, programId: String): Intent =
+            Intent(context, MiniProgramRunnerActivity::class.java)
+                .putExtra(EXTRA_PROGRAM_ID, programId)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@Composable
+private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
+    val colors = LocalClintColors.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val gridState = rememberLazyGridState()
+    val pullState = rememberPullToRefreshState()
+
+    val ruleResult = remember(program?.id) {
+        program?.let { runCatching { MiniProgramRule.parse(it.source) } }
+    }
+    val rule = ruleResult?.getOrNull()
+
+    var menuOpen by remember { mutableStateOf(false) }
+    var categoriesExpanded by remember { mutableStateOf(false) }
+    var selectedCategory by remember { mutableIntStateOf(0) }
+    var items by remember { mutableStateOf<List<MiniProgramItem>>(emptyList()) }
+    var page by remember { mutableIntStateOf(1) }
+    var loading by remember { mutableStateOf(rule != null) }
+    var refreshing by remember { mutableStateOf(false) }
+    var endReached by remember { mutableStateOf(false) }
+    var error by remember {
+        mutableStateOf(ruleResult?.exceptionOrNull()?.message)
+    }
+    var generation by remember { mutableIntStateOf(0) }
+
+    fun currentCategory(): MiniProgramCategory? =
+        rule?.categories?.getOrNull(selectedCategory)
+
+    fun load(reset: Boolean, isRefresh: Boolean = false) {
+        val activeRule = rule ?: return
+        if (loading && !reset) return
+        val requestGeneration = ++generation
+        val requestPage = if (reset) 1 else page + 1
+        val category = currentCategory()
+        loading = true
+        if (isRefresh) refreshing = true
+        if (reset) error = null
+        scope.launch {
+            try {
+                val fetched = activeRule.fetchItems(category, requestPage)
+                if (requestGeneration != generation) return@launch
+                if (reset) {
+                    items = fetched.distinctBy { it.url + it.title }
+                    page = 1
+                    endReached = !activeRule.hasPaging || fetched.isEmpty()
+                } else {
+                    val known = items.mapTo(HashSet()) { it.url + it.title }
+                    val fresh = fetched.filter { (it.url + it.title) !in known }
+                    items = items + fresh
+                    page = requestPage
+                    if (fresh.isEmpty()) endReached = true
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (requestGeneration != generation) return@launch
+                if (reset) {
+                    items = emptyList()
+                    error = e.message ?: "加载失败"
+                } else {
+                    endReached = true
+                }
+            } finally {
+                if (requestGeneration == generation) {
+                    loading = false
+                    refreshing = false
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(rule) {
+        if (rule != null) load(reset = true)
+    }
+
+    LaunchedEffect(gridState, items.size, endReached, loading) {
+        snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+            .collect { lastVisible ->
+                val total = gridState.layoutInfo.totalItemsCount
+                if (!loading && !endReached && items.isNotEmpty() && lastVisible >= total - 7) {
+                    load(reset = false)
+                }
+            }
+    }
+
+    fun openItem(item: MiniProgramItem) {
+        if (!item.url.startsWith("http://") && !item.url.startsWith("https://")) return
+        context.startActivity(
+            Intent(context, MainActivity::class.java).setData(Uri.parse(item.url))
+        )
+    }
+
+    Surface(color = colors.background, modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            Surface(color = colors.surface, shadowElevation = 4.dp, modifier = Modifier.statusBarsPadding()) {
+                Row(
+                    Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onExit) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.back),
+                            tint = colors.onSurface
+                        )
+                    }
+                    Text(
+                        text = program?.name ?: stringResource(R.string.mini_programs_title),
+                        color = colors.onSurface,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(start = 4.dp)
+                    )
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(
+                                Icons.Filled.MoreVert,
+                                contentDescription = null,
+                                tint = colors.iconTint
+                            )
+                        }
+                        ClintDropdownMenu(
+                            expanded = menuOpen,
+                            onDismissRequest = { menuOpen = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        stringResource(R.string.mini_programs_run_menu_placeholder),
+                                        color = colors.secondaryText
+                                    )
+                                },
+                                onClick = { menuOpen = false },
+                                enabled = false
+                            )
+                        }
+                    }
+                }
+            }
+
+            when {
+                program == null -> RunnerMessage(
+                    text = stringResource(R.string.mini_programs_run_not_found),
+                    onRetry = null
+                )
+                error != null && items.isEmpty() && !loading &&
+                    (rule == null || rule.categories.isEmpty()) -> RunnerMessage(
+                    text = error.orEmpty(),
+                    onRetry = if (rule != null) ({ load(reset = true) }) else null
+                )
+                loading && items.isEmpty() &&
+                    (rule == null || rule.categories.isEmpty()) -> Box(
+                    Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = colors.primary)
+                }
+                items.isEmpty() && (rule == null || rule.categories.isEmpty()) -> RunnerMessage(
+                    text = stringResource(R.string.mini_programs_run_empty),
+                    onRetry = { load(reset = true) }
+                )
+                else -> {
+                    PullToRefreshBox(
+                        isRefreshing = refreshing,
+                        onRefresh = { load(reset = true, isRefresh = true) },
+                        state = pullState,
+                        modifier = Modifier.fillMaxSize(),
+                        indicator = {
+                            PullToRefreshDefaults.Indicator(
+                                state = pullState,
+                                isRefreshing = refreshing,
+                                modifier = Modifier.align(Alignment.TopCenter),
+                                containerColor = colors.addressBarColor,
+                                color = colors.primary
+                            )
+                        }
+                    ) {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(3),
+                            state = gridState,
+                            modifier = Modifier.fillMaxSize().navigationBarsPadding(),
+                            contentPadding = PaddingValues(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            if (rule != null && rule.categories.isNotEmpty()) {
+                                item(key = "categories", span = { GridItemSpan(maxLineSpan) }) {
+                                    if (categoriesExpanded) {
+                                        Column {
+                                            FlowRow(
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                rule.categories.forEachIndexed { index, category ->
+                                                    FilterChipPill(
+                                                        label = category.name,
+                                                        count = null,
+                                                        icon = null,
+                                                        selected = index == selectedCategory,
+                                                        onClick = {
+                                                            if (index != selectedCategory) {
+                                                                selectedCategory = index
+                                                                load(reset = true)
+                                                            }
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                            Row(
+                                                Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.End
+                                            ) {
+                                                IconButton(onClick = { categoriesExpanded = false }) {
+                                                    Icon(
+                                                        Icons.Filled.KeyboardArrowDown,
+                                                        contentDescription = stringResource(
+                                                            R.string.mini_programs_run_expand_categories
+                                                        ),
+                                                        tint = colors.iconTint
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            LazyRow(
+                                                modifier = Modifier.weight(1f),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                items(rule.categories.size) { index ->
+                                                    FilterChipPill(
+                                                        label = rule.categories[index].name,
+                                                        count = null,
+                                                        icon = null,
+                                                        selected = index == selectedCategory,
+                                                        onClick = {
+                                                            if (index != selectedCategory) {
+                                                                selectedCategory = index
+                                                                load(reset = true)
+                                                            }
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                            Spacer(Modifier.size(8.dp))
+                                            Box(
+                                                Modifier
+                                                    .size(36.dp)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .background(colors.cardBackground)
+                                                    .clickable { categoriesExpanded = true },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    Icons.Filled.KeyboardArrowRight,
+                                                    contentDescription = stringResource(
+                                                        R.string.mini_programs_run_expand_categories
+                                                    ),
+                                                    tint = colors.iconTint
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if (items.isEmpty() && loading) {
+                                item(key = "loading", span = { GridItemSpan(maxLineSpan) }) {
+                                    Box(
+                                        Modifier.fillMaxWidth().padding(vertical = 48.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        CircularProgressIndicator(color = colors.primary)
+                                    }
+                                }
+                            } else if (items.isEmpty()) {
+                                item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
+                                    RunnerMessage(
+                                        text = error
+                                            ?: stringResource(R.string.mini_programs_run_empty),
+                                        onRetry = { load(reset = true) }
+                                    )
+                                }
+                            }
+                            items(items, key = { it.url + it.title }) { item ->
+                                MiniProgramCard(
+                                    item = item,
+                                    referer = rule?.pageUrl(currentCategory(), page).orEmpty(),
+                                    onClick = { openItem(item) }
+                                )
+                            }
+                            if (loading && items.isNotEmpty()) {
+                                item(key = "loading-more", span = { GridItemSpan(maxLineSpan) }) {
+                                    Box(
+                                        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        CircularProgressIndicator(
+                                            color = colors.primary,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RunnerMessage(text: String, onRetry: (() -> Unit)?) {
+    val colors = LocalClintColors.current
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 48.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(text = text, color = colors.secondaryText, fontSize = 14.sp)
+        if (onRetry != null) {
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = onRetry) {
+                Text(
+                    stringResource(R.string.mini_programs_run_retry),
+                    color = colors.primary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniProgramCard(item: MiniProgramItem, referer: String, onClick: () -> Unit) {
+    val colors = LocalClintColors.current
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(0.75f)
+                .clip(RoundedCornerShape(12.dp))
+                .background(colors.surfaceVariant),
+            contentAlignment = Alignment.Center
+        ) {
+            val bitmap = rememberMiniProgramImage(item.imageUrl, referer)
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Icon(
+                    Icons.Filled.Apps,
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = item.title,
+            color = colors.onSurface,
+            fontSize = 13.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.height(36.dp)
+        )
+        if (item.desc.isNotBlank() && item.desc != item.title) {
+            Text(
+                text = item.desc,
+                color = colors.secondaryText,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+private object MiniProgramImages {
+    private const val CACHE_ENTRIES = 96
+    private const val MAX_BYTES = 4L * 1024 * 1024
+    private const val TARGET_PIXELS = 360
+
+    private val cache = LruCache<String, ImageBitmap>(CACHE_ENTRIES)
+    private val permits = Semaphore(4)
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .build()
+
+    fun cached(url: String): ImageBitmap? = cache.get(url)
+
+    suspend fun load(url: String, referer: String): ImageBitmap? {
+        cache.get(url)?.let { return it }
+        return permits.withPermit {
+            cache.get(url) ?: withContext(Dispatchers.IO) { fetch(url, referer) }
+                ?.also { cache.put(url, it) }
+        }
+    }
+
+    private fun fetch(url: String, referer: String): ImageBitmap? = try {
+        val builder = Request.Builder().url(url).header("Accept", "image/*")
+        if (referer.isNotBlank()) builder.header("Referer", referer)
+        client.newCall(builder.build()).execute().use { response ->
+            if (!response.isSuccessful) return@use null
+            val bytes = response.body.bytes()
+            if (bytes.size > MAX_BYTES) null else decode(bytes)
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun decode(bytes: ByteArray): ImageBitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= TARGET_PIXELS &&
+            bounds.outHeight / (sample * 2) >= TARGET_PIXELS
+        ) {
+            sample *= 2
+        }
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
+    }
+}
+
+@Composable
+private fun rememberMiniProgramImage(url: String, referer: String): ImageBitmap? {
+    if (url.isBlank()) return null
+    val bitmap by produceState(MiniProgramImages.cached(url), url) {
+        if (value == null) value = MiniProgramImages.load(url, referer)
+    }
+    return bitmap
+}
