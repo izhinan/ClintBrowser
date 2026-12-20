@@ -10,3 +10,8 @@
 -keep class com.google.flatbuffers.** { *; }
 -dontwarn com.google.flatbuffers.**
 -dontwarn pl.droidsonroids.gif.**
+# Rhino JS engine for mini programs: accessed reflectively, and it references
+# java.beans classes that Android does not provide.
+-keep class org.mozilla.javascript.** { *; }
+-dontwarn org.mozilla.javascript.**
+-dontwarn java.beans.**
