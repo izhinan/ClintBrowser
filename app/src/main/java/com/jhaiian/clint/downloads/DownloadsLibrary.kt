@@ -424,8 +424,9 @@ private fun LibraryFilterRow(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-internal fun FilterChipPill(label: String, count: Int?, icon: ImageVector?, selected: Boolean, onClick: () -> Unit) {
+internal fun FilterChipPill(label: String, count: Int?, icon: ImageVector?, selected: Boolean, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
     val colors = LocalClintColors.current
     val shape = RoundedCornerShape(50)
     val content = if (selected) colors.onPrimary else colors.onSurface
@@ -435,7 +436,7 @@ internal fun FilterChipPill(label: String, count: Int?, icon: ImageVector?, sele
             .clip(shape)
             .background(if (selected) colors.primary else colors.cardBackground)
             .then(if (selected) Modifier else Modifier.border(1.dp, colors.divider, shape))
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

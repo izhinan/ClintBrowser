@@ -48,6 +48,8 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowRight
@@ -180,6 +182,28 @@ internal fun miniProgramIdFromUrl(url: String?): String? {
         .substringBefore('/').takeIf { it.isNotEmpty() }
 }
 
+internal object MiniProgramCategoryPrefs {
+    private fun prefs(context: android.content.Context) =
+        context.getSharedPreferences("clint_mini_program_categories", android.content.Context.MODE_PRIVATE)
+
+    fun defaultValue(context: android.content.Context, programId: String): String? =
+        prefs(context).getString("default_$programId", null)
+
+    fun setDefault(context: android.content.Context, programId: String, value: String) {
+        prefs(context).edit().putString("default_$programId", value).apply()
+    }
+
+    fun pinnedValues(context: android.content.Context, programId: String): List<String> =
+        prefs(context).getString("pinned_$programId", "")
+            ?.split("\u0001")?.filter { it.isNotEmpty() } ?: emptyList()
+
+    fun setPinned(context: android.content.Context, programId: String, values: List<String>) {
+        prefs(context).edit()
+            .putString("pinned_$programId", values.joinToString("\u0001"))
+            .apply()
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun MiniProgramRunnerScreen(
@@ -239,7 +263,27 @@ internal fun MiniProgramRunnerScreen(
 
     var menuOpen by remember { mutableStateOf(false) }
     var categoriesExpanded by remember { mutableStateOf(false) }
-    var selectedCategory by remember { mutableIntStateOf(0) }
+    var pinnedValues by remember(program?.id) {
+        mutableStateOf(
+            program?.let { MiniProgramCategoryPrefs.pinnedValues(context, it.id) }
+                ?: emptyList()
+        )
+    }
+    val orderedCategories = remember(rule, pinnedValues) {
+        val all = rule?.categories ?: emptyList()
+        val pinned = pinnedValues.mapNotNull { value ->
+            all.firstOrNull { it.value == value }
+        }
+        pinned + all.filter { category -> pinned.none { it.value == category.value } }
+    }
+    var selectedCategory by remember(program?.id) {
+        val defaultValue = program?.let {
+            MiniProgramCategoryPrefs.defaultValue(context, it.id)
+        }
+        val index = orderedCategories.indexOfFirst { it.value == defaultValue }
+        mutableIntStateOf(if (index >= 0) index else 0)
+    }
+    var categoryMenuFor by remember { mutableStateOf<MiniProgramCategory?>(null) }
     var items by remember { mutableStateOf<List<MiniProgramItem>>(emptyList()) }
     var page by remember { mutableIntStateOf(1) }
     var loading by remember { mutableStateOf(rule != null) }
@@ -254,7 +298,7 @@ internal fun MiniProgramRunnerScreen(
     var searchKeyword by remember { mutableStateOf<String?>(null) }
 
     fun currentCategory(): MiniProgramCategory? =
-        rule?.categories?.getOrNull(selectedCategory)
+        orderedCategories.getOrNull(selectedCategory)
 
     // Immutable snapshot of what a request is for, captured when the
     // request starts so prefetch/paging/cache keys cannot drift if the
@@ -492,6 +536,75 @@ internal fun MiniProgramRunnerScreen(
         }
     }
 
+    val menuCategory = categoryMenuFor
+    if (menuCategory != null && program != null && rule != null) {
+        val isPinned = pinnedValues.contains(menuCategory.value)
+        ClintDropdownMenu(
+            expanded = true,
+            onDismissRequest = { categoryMenuFor = null }
+        ) {
+            ListMenuItem(
+                Icons.Filled.Star,
+                stringResource(R.string.mini_programs_category_set_default)
+            ) {
+                categoryMenuFor = null
+                MiniProgramCategoryPrefs.setDefault(context, program.id, menuCategory.value)
+                Toast.makeText(
+                    context,
+                    R.string.mini_programs_category_set_default,
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            ListMenuItem(
+                Icons.Filled.PushPin,
+                stringResource(
+                    if (isPinned) R.string.mini_programs_category_unpin
+                    else R.string.mini_programs_category_pin
+                )
+            ) {
+                categoryMenuFor = null
+                val selectedValue = currentCategory()?.value
+                pinnedValues = if (isPinned) {
+                    pinnedValues - menuCategory.value
+                } else {
+                    pinnedValues + menuCategory.value
+                }
+                MiniProgramCategoryPrefs.setPinned(context, program.id, pinnedValues)
+                val newOrder = run {
+                    val all = rule.categories
+                    val pinned = pinnedValues.mapNotNull { value ->
+                        all.firstOrNull { it.value == value }
+                    }
+                    pinned + all.filter { category ->
+                        pinned.none { it.value == category.value }
+                    }
+                }
+                val newIndex = newOrder.indexOfFirst { it.value == selectedValue }
+                if (newIndex >= 0) selectedCategory = newIndex
+            }
+            ListMenuItem(
+                Icons.Filled.Link,
+                stringResource(R.string.downloads_sheet_copy_link)
+            ) {
+                categoryMenuFor = null
+                val clipboard = context.getSystemService(
+                    android.content.Context.CLIPBOARD_SERVICE
+                ) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(
+                    android.content.ClipData.newPlainText(
+                        menuCategory.name,
+                        rule.pageUrl(menuCategory, 1)
+                    )
+                )
+                Toast.makeText(
+                    context,
+                    R.string.address_bar_link_copied,
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
     BackHandler(enabled = searchMode) { closeSearch() }
 
     Surface(color = colors.background, modifier = Modifier.fillMaxSize()) {
@@ -627,12 +740,13 @@ internal fun MiniProgramRunnerScreen(
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                                             ) {
-                                                rule.categories.forEachIndexed { index, category ->
+                                                orderedCategories.forEachIndexed { index, category ->
                                                     FilterChipPill(
                                                         label = category.name,
                                                         count = null,
                                                         icon = null,
                                                         selected = index == selectedCategory,
+                                                        onLongClick = { categoryMenuFor = category },
                                                         onClick = {
                                                             if (index != selectedCategory) {
                                                                 selectedCategory = index
@@ -663,12 +777,15 @@ internal fun MiniProgramRunnerScreen(
                                                 modifier = Modifier.weight(1f),
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                                             ) {
-                                                items(rule.categories.size) { index ->
+                                                items(orderedCategories.size) { index ->
                                                     FilterChipPill(
-                                                        label = rule.categories[index].name,
+                                                        label = orderedCategories[index].name,
                                                         count = null,
                                                         icon = null,
                                                         selected = index == selectedCategory,
+                                                        onLongClick = {
+                                                            categoryMenuFor = orderedCategories[index]
+                                                        },
                                                         onClick = {
                                                             if (index != selectedCategory) {
                                                                 selectedCategory = index
