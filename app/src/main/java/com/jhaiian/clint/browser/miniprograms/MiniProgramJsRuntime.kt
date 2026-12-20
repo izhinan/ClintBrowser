@@ -326,31 +326,8 @@ class MiniProgramJsRuntime(
             JSONArray(runCatching { evaluateXPath(html, exp) }.getOrDefault(emptyList()))
                 .toString()
 
-        private fun evaluateXPath(html: String, exp: String): List<String> {
-            // Rules pass HTML, not XML, so evaluate against the Jsoup tree.
-            val document = MiniProgramSelectors.parseDocument(html, pageUrl)
-            val attr = Regex("""/@([\w-]+)$""").find(exp)?.groupValues?.getOrNull(1)
-            val directText = exp.endsWith("/text()")
-            val elementExp = when {
-                attr != null -> exp.dropLast(attr.length + 2)
-                directText -> exp.dropLast(7)
-                else -> exp
-            }
-            val elements = document.selectXpath(elementExp)
-            return elements.map { element ->
-                when {
-                    attr != null ->
-                        element.attr("abs:$attr").ifBlank { element.attr(attr) }
-                    // XPath text() means direct text nodes only, unlike
-                    // Jsoup text() which merges descendant text.
-                    directText -> element.textNodes()
-                        .joinToString("") { it.text() }
-                        .replace(Regex("\\s+"), " ")
-                        .trim()
-                    else -> element.text()
-                }
-            }
-        }
+        private fun evaluateXPath(html: String, exp: String): List<String> =
+            MiniProgramXPath.evaluate(html, exp, pageUrl)
 
         fun setResult(json: String) {
             // Rules pass either a bare array or an object wrapping it,
