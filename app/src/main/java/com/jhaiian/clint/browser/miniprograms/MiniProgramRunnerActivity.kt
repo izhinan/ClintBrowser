@@ -64,7 +64,6 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -149,6 +148,22 @@ private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val gridState = rememberLazyGridState()
+    var showBackToTop by remember { mutableStateOf(false) }
+    LaunchedEffect(gridState) {
+        var lastPosition = 0
+        snapshotFlow {
+            gridState.firstVisibleItemIndex * 10000 +
+                gridState.firstVisibleItemScrollOffset
+        }.collect { position ->
+            showBackToTop = when {
+                gridState.firstVisibleItemIndex <= 9 -> false
+                position < lastPosition -> true
+                position > lastPosition -> false
+                else -> showBackToTop
+            }
+            lastPosition = position
+        }
+    }
     val pullState = rememberPullToRefreshState()
 
     val ruleResult = remember(program?.id) {
@@ -499,9 +514,6 @@ private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
                                 }
                             }
                         }
-                    }
-                    val showBackToTop by remember {
-                        derivedStateOf { gridState.firstVisibleItemIndex > 9 }
                     }
                     if (showBackToTop) {
                         FloatingActionButton(
