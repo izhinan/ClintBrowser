@@ -545,7 +545,9 @@ internal fun MiniProgramRunnerScreen(
         ) {
             ListMenuItem(
                 Icons.Filled.Star,
-                stringResource(R.string.mini_programs_category_set_default)
+                stringResource(R.string.mini_programs_category_set_default),
+                checked = MiniProgramCategoryPrefs
+                    .defaultValue(context, program.id) == menuCategory.value
             ) {
                 categoryMenuFor = null
                 MiniProgramCategoryPrefs.setDefault(context, program.id, menuCategory.value)
@@ -560,7 +562,8 @@ internal fun MiniProgramRunnerScreen(
                 stringResource(
                     if (isPinned) R.string.mini_programs_category_unpin
                     else R.string.mini_programs_category_pin
-                )
+                ),
+                checked = isPinned
             ) {
                 categoryMenuFor = null
                 val selectedValue = currentCategory()?.value
@@ -584,7 +587,8 @@ internal fun MiniProgramRunnerScreen(
             }
             ListMenuItem(
                 Icons.Filled.Link,
-                stringResource(R.string.downloads_sheet_copy_link)
+                stringResource(R.string.downloads_sheet_copy_link),
+                checked = false
             ) {
                 categoryMenuFor = null
                 val clipboard = context.getSystemService(
