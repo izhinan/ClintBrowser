@@ -337,7 +337,12 @@ internal fun MiniProgramRunnerScreen(
         val requestPage = if (reset) 1 else page + 1
         loading = true
         if (isRefresh) refreshing = true
-        if (reset) error = null
+        if (reset) {
+            error = null
+            // Switching category or searching clears the old list so the
+            // loading spinner shows; pull-to-refresh keeps it visible.
+            if (!isRefresh) items = emptyList()
+        }
         scope.launch {
             try {
                 val fetched = if (!reset) {
