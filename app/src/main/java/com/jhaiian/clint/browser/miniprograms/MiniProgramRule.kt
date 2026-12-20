@@ -207,7 +207,8 @@ internal object MiniProgramHttp {
         method: String = "GET",
         body: String? = null,
         bodyContentType: String? = null,
-        charsetName: String? = null
+        charsetName: String? = null,
+        timeoutMs: Long? = null
     ): String {
         val uri = runCatching { URI(url) }.getOrNull()
         require(uri != null && (uri.scheme == "http" || uri.scheme == "https")) {
@@ -229,7 +230,15 @@ internal object MiniProgramHttp {
                 .toMediaTypeOrNull()
             builder.post((body ?: "").toRequestBody(mediaType))
         }
-        client.newCall(builder.build()).execute().use { response ->
+        val callClient = if (timeoutMs != null) {
+            require(timeoutMs > 0) { "规则运行超时了" }
+            client.newBuilder()
+                .callTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+                .build()
+        } else {
+            client
+        }
+        callClient.newCall(builder.build()).execute().use { response ->
             if (!response.isSuccessful) {
                 throw IllegalStateException("网站返回了 ${response.code}，打不开这个分类")
             }

@@ -33,14 +33,21 @@ class MiniProgramJsRuntime(
         category: MiniProgramCategory?,
         page: Int
     ): List<MiniProgramItem> {
-        val bridge = Bridge(appContext, program, rule, pageUrl)
+        // One budget for the whole task: page prefetch, JS execution and
+        // any request() calls the rule makes all share the same deadline.
+        val deadline = System.currentTimeMillis() + TIMEOUT_MS
+        val bridge = Bridge(appContext, program, rule, pageUrl, deadline)
         // 海阔 fetches the list page first and lets the rule read it via
         // getResCode()/getCode(); rules may also request pages themselves.
         bridge.pageCode = runCatching {
-            MiniProgramHttp.fetch(pageUrl, rule.headers, rule.userAgent)
+            MiniProgramHttp.fetch(
+                pageUrl,
+                rule.headers,
+                rule.userAgent,
+                timeoutMs = remainingMs(deadline)
+            )
         }.getOrDefault("")
 
-        val deadline = System.currentTimeMillis() + TIMEOUT_MS
         RhinoSupport.deadline.set(deadline)
         val rhino = RhinoSupport.factory.enterContext()
         try {
@@ -71,6 +78,9 @@ class MiniProgramJsRuntime(
         }
         return bridge.items
     }
+
+    private fun remainingMs(deadline: Long): Long =
+        (deadline - System.currentTimeMillis()).coerceAtLeast(1)
 
     private fun prelude(
         pageUrl: String,
@@ -204,8 +214,11 @@ class MiniProgramJsRuntime(
         private val context: Context,
         private val program: MiniProgram,
         private val rule: MiniProgramRule,
-        private val pageUrl: String
+        private val pageUrl: String,
+        private val deadlineMs: Long
     ) {
+        private fun remainingMs(): Long =
+            (deadlineMs - System.currentTimeMillis()).coerceAtLeast(1)
         var pageCode: String = ""
         var errorMessage: String = ""
         val items = mutableListOf<MiniProgramItem>()
@@ -262,7 +275,8 @@ class MiniProgramJsRuntime(
                 method = method,
                 body = body,
                 bodyContentType = contentType,
-                charsetName = options.optString("charset").takeIf { it.isNotBlank() }
+                charsetName = options.optString("charset").takeIf { it.isNotBlank() },
+                timeoutMs = remainingMs()
             )
             return if (options.optBoolean("withHeaders", false)) {
                 JSONObject().put("body", result).put("headers", JSONObject()).toString()
@@ -279,7 +293,12 @@ class MiniProgramJsRuntime(
 
         fun requireCode(url: String): String =
             requireCache.getOrPut(url) {
-                MiniProgramHttp.fetch(url, rule.headers, rule.userAgent)
+                MiniProgramHttp.fetch(
+                    url,
+                    rule.headers,
+                    rule.userAgent,
+                    timeoutMs = remainingMs()
+                )
             }
 
         fun pdfh(html: String, rule: String): String {
@@ -510,6 +529,6 @@ class MiniProgramJsRuntime(
     }
 
     private companion object {
-        const val TIMEOUT_MS = 30_000L
+        const val TIMEOUT_MS = 60_000L
     }
 }
