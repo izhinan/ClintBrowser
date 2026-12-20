@@ -1,7 +1,10 @@
 package com.jhaiian.clint.browser.miniprograms
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
@@ -10,7 +13,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,7 +42,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.MoreVert
@@ -79,6 +87,7 @@ import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.MainActivity
 import com.jhaiian.clint.downloads.FilterChipPill
 import com.jhaiian.clint.ui.ClintDropdownMenu
+import com.jhaiian.clint.ui.listscreen.ListMenuItem
 import com.jhaiian.clint.ui.theme.ClintComposeTheme
 import com.jhaiian.clint.ui.theme.LocalClintColors
 import kotlinx.coroutines.CancellationException
@@ -222,7 +231,7 @@ private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
             }
     }
 
-    fun openItem(item: MiniProgramItem) {
+    fun articleUrl(item: MiniProgramItem): String? {
         // 海阔 jump schemes that simply mean "open this page in the browser".
         var url = item.url.trim()
         listOf("web://", "x5WebView://", "x5://").forEach { prefix ->
@@ -230,9 +239,42 @@ private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
                 url = url.substring(prefix.length)
             }
         }
-        if (!url.startsWith("http://") && !url.startsWith("https://")) return
+        return url.takeIf {
+            it.startsWith("http://") || it.startsWith("https://")
+        }
+    }
+
+    fun openItem(item: MiniProgramItem) {
+        val url = articleUrl(item) ?: return
         context.startActivity(
             Intent(context, MainActivity::class.java).setData(Uri.parse(url))
+        )
+    }
+
+    fun copyItemLink(item: MiniProgramItem) {
+        val url = articleUrl(item) ?: return
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE)
+            as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText(item.title, url))
+        Toast.makeText(
+            context,
+            R.string.address_bar_link_copied,
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    fun shareItem(item: MiniProgramItem) {
+        val url = articleUrl(item) ?: return
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, item.title)
+            putExtra(Intent.EXTRA_TEXT, url)
+        }
+        context.startActivity(
+            Intent.createChooser(
+                intent,
+                context.getString(R.string.link_share)
+            )
         )
     }
 
@@ -433,7 +475,9 @@ private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
                                 MiniProgramCard(
                                     item = item,
                                     referer = rule?.pageUrl(currentCategory(), page).orEmpty(),
-                                    onClick = { openItem(item) }
+                                    onClick = { openItem(item) },
+                                    onCopyLink = { copyItemLink(item) },
+                                    onShare = { shareItem(item) }
                                 )
                             }
                             if (loading && items.isNotEmpty()) {
@@ -477,10 +521,26 @@ private fun RunnerMessage(text: String, onRetry: (() -> Unit)?) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MiniProgramCard(item: MiniProgramItem, referer: String, onClick: () -> Unit) {
+private fun MiniProgramCard(
+    item: MiniProgramItem,
+    referer: String,
+    onClick: () -> Unit,
+    onCopyLink: () -> Unit,
+    onShare: () -> Unit
+) {
     val colors = LocalClintColors.current
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+    var menuOpen by remember { mutableStateOf(false) }
+    Box {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = { menuOpen = true }
+            )
+    ) {
         Box(
             Modifier
                 .fillMaxWidth()
@@ -524,6 +584,38 @@ private fun MiniProgramCard(item: MiniProgramItem, referer: String, onClick: () 
                 overflow = TextOverflow.Ellipsis
             )
         }
+    }
+    // Long-press menu following the favorites tile menu: same dropdown and
+    // ListMenuItem, so icon sizes match the original.
+    ClintDropdownMenu(
+        expanded = menuOpen,
+        onDismissRequest = { menuOpen = false }
+    ) {
+        ListMenuItem(
+            Icons.AutoMirrored.Filled.OpenInNew,
+            stringResource(R.string.link_open_in_new_tab),
+            checked = false
+        ) {
+            menuOpen = false
+            onClick()
+        }
+        ListMenuItem(
+            Icons.Filled.Link,
+            stringResource(R.string.downloads_sheet_copy_link),
+            checked = false
+        ) {
+            menuOpen = false
+            onCopyLink()
+        }
+        ListMenuItem(
+            Icons.Filled.Share,
+            stringResource(R.string.download_menu_share),
+            checked = false
+        ) {
+            menuOpen = false
+            onShare()
+        }
+    }
     }
 }
 
