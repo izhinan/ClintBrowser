@@ -37,7 +37,7 @@ jobs:
       - name: Provision Gradle Wrapper JAR
         if: steps.cache-wrapper-jar.outputs.cache-hit != 'true'
         run: |
-          GRADLE_VERSION=$(grep -oE 'gradle-[0-9][0-9.]*-bin\\.zip' gradle/wrapper/gradle-wrapper.properties | head -n 1 | sed -E 's/^gradle-//; s/-bin\\.zip$//')
+          GRADLE_VERSION=$(grep '^distributionUrl=' gradle/wrapper/gradle-wrapper.properties | sed 's#.*gradle-##; s#-bin.zip.*##; s#-all.zip.*##')
           cp gradle/wrapper/gradle-wrapper.properties /tmp/gradle-wrapper.properties.bak
           curl -fL -o /tmp/gradle-bin.zip "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip"
           unzip -q /tmp/gradle-bin.zip -d /tmp/gradle-dist
@@ -53,8 +53,8 @@ jobs:
           LOCAL_PROPERTIES: ${{ secrets.LOCAL_PROPERTIES }}
         run: |
           if [ -n "$BASE_64_SIGNING_KEY" ] && [ -n "$LOCAL_PROPERTIES" ]; then
-            printf '%s' "$BASE_64_SIGNING_KEY" | tr -d '\\n' | base64 -d > app/release_keystore.jks
-            printf '%s\\n' "$LOCAL_PROPERTIES" > local.properties
+            printf '%s' "$BASE_64_SIGNING_KEY" | tr -d '\n' | base64 -d > app/release_keystore.jks
+            printf '%s\n' "$LOCAL_PROPERTIES" > local.properties
             echo "signed=true" >> "$GITHUB_OUTPUT"
           else
             echo "::warning::Signing secrets are not configured; this build will be unsigned and cannot replace a differently signed installation."
