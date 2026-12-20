@@ -6,6 +6,9 @@ on:
       - feature/mini-programs
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
@@ -34,7 +37,7 @@ jobs:
       - name: Provision Gradle Wrapper JAR
         if: steps.cache-wrapper-jar.outputs.cache-hit != 'true'
         run: |
-          GRADLE_VERSION=$(grep -oP '(?<=gradle-)[0-9]+\.[0-9]+(\.[0-9]+)?(?=-bin\.zip)' gradle/wrapper/gradle-wrapper.properties)
+          GRADLE_VERSION=$(grep -oP '(?<=gradle-)[0-9]+\\.[0-9]+(\\.[0-9]+)?(?=-bin\\.zip)' gradle/wrapper/gradle-wrapper.properties)
           cp gradle/wrapper/gradle-wrapper.properties /tmp/gradle-wrapper.properties.bak
           curl -fL -o /tmp/gradle-bin.zip "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip"
           unzip -q /tmp/gradle-bin.zip -d /tmp/gradle-dist
@@ -44,73 +47,50 @@ jobs:
       - name: Grant Execute Permission for gradlew
         run: chmod +x gradlew
 
-      - name: Decode Signing Keystore
+      - name: Configure signing (when repository secrets are present)
+        env:
+          BASE_64_SIGNING_KEY: ${{ secrets.BASE_64_SIGNING_KEY }}
+          LOCAL_PROPERTIES: ${{ secrets.LOCAL_PROPERTIES }}
         run: |
-          printf '%s' "${{ secrets.BASE_64_SIGNING_KEY }}" | tr -d '\n' | base64 -d > app/release_keystore.jks
-
-      - name: Create local.properties
-        run: printf '%s\n' "${{ secrets.LOCAL_PROPERTIES }}" > local.properties
+          if [ -n "$BASE_64_SIGNING_KEY" ] && [ -n "$LOCAL_PROPERTIES" ]; then
+            printf '%s' "$BASE_64_SIGNING_KEY" | tr -d '\\n' | base64 -d > app/release_keystore.jks
+            printf '%s\\n' "$LOCAL_PROPERTIES" > local.properties
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Signing secrets are not configured; this build will be unsigned and cannot replace a differently signed installation."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+        id: signing
 
       - name: Build GitHub Release APKs
         run: ./gradlew assembleGithubRelease
 
-      - name: List generated APKs
-        run: find app/build/outputs/apk/github/release -name "*.apk" | sort
-
-      - name: Detect ABI split mode
-        id: mode
+      - name: Locate Universal APK
+        id: apk
         run: |
-          if ls app/build/outputs/apk/github/release/app-github-arm64-v8a-release.apk 2>/dev/null; then
-            echo "split=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "split=false" >> "$GITHUB_OUTPUT"
+          APK=$(find app/build/outputs/apk/github/release -maxdepth 1 -type f -name 'app-github-universal-release*.apk' | head -n 1)
+          if [ -z "$APK" ]; then
+            echo "::error::Universal APK was not generated. Actual APK files:"
+            find app/build/outputs/apk/github/release -type f -name '*.apk' -print || true
+            exit 1
           fi
+          echo "path=$APK" >> "$GITHUB_OUTPUT"
+          echo "Found: $APK"
 
-      - name: Upload Universal APK (single build)
-        if: steps.mode.outputs.split == 'false'
+      - name: Upload signed Universal APK
+        if: steps.signing.outputs.signed == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: Clint-Universal
-          path: app/build/outputs/apk/github/release/app-github-release.apk
+          path: ${{ steps.apk.outputs.path }}
           if-no-files-found: error
+          compression-level: 0
 
-      - name: Upload Universal APK
-        if: steps.mode.outputs.split == 'true'
+      - name: Upload unsigned Universal APK (signing not configured)
+        if: steps.signing.outputs.signed != 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: Clint-Universal
-          path: app/build/outputs/apk/github/release/app-github-universal-release.apk
+          name: Clint-Universal-UNSIGNED
+          path: ${{ steps.apk.outputs.path }}
           if-no-files-found: error
-
-      - name: Upload arm64-v8a APK
-        if: steps.mode.outputs.split == 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: Clint-arm64-v8a
-          path: app/build/outputs/apk/github/release/app-github-arm64-v8a-release.apk
-          if-no-files-found: warn
-
-      - name: Upload armeabi-v7a APK
-        if: steps.mode.outputs.split == 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: Clint-armeabi-v7a
-          path: app/build/outputs/apk/github/release/app-github-armeabi-v7a-release.apk
-          if-no-files-found: warn
-
-      - name: Upload x86 APK
-        if: steps.mode.outputs.split == 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: Clint-x86
-          path: app/build/outputs/apk/github/release/app-github-x86-release.apk
-          if-no-files-found: warn
-
-      - name: Upload x86_64 APK
-        if: steps.mode.outputs.split == 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: Clint-x86_64
-          path: app/build/outputs/apk/github/release/app-github-x86_64-release.apk
-          if-no-files-found: warn
-          
+          compression-level: 0
