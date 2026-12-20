@@ -459,8 +459,19 @@ open class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActi
         if (newTabIncognito != null) {
             openNewTab(isIncognito = newTabIncognito)
         } else if (!url.isNullOrEmpty()) {
-            openNewTab(isIncognito = false, url = url, openedExternally = true)
-            if (fromMiniProgram) miniProgramTabId = tabManager.activeTab?.id
+            // Reuse the previous article tab so opening articles from a
+            // mini program does not pile up tabs.
+            val existingIndex = if (fromMiniProgram) {
+                tabManager.tabs.indexOfFirst { it.id == miniProgramTabId }
+            } else {
+                -1
+            }
+            if (existingIndex >= 0 && activateTab(existingIndex)) {
+                tabManager.activeTab?.webView?.loadUrlReplacingHistory(url)
+            } else {
+                openNewTab(isIncognito = false, url = url, openedExternally = true)
+                if (fromMiniProgram) miniProgramTabId = tabManager.activeTab?.id
+            }
         } else if (searchAction != null) {
             runSearchAction(searchAction)
         }
