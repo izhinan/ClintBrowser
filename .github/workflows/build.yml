@@ -1,9 +1,6 @@
 name: Build Clint Browser
 
 on:
-  push:
-    branches:
-      - feature/mini-programs
   workflow_dispatch:
 
 permissions:
@@ -48,19 +45,19 @@ jobs:
         run: chmod +x gradlew
 
       - name: Configure signing (when repository secrets are present)
+        id: signing
         env:
           BASE_64_SIGNING_KEY: ${{ secrets.BASE_64_SIGNING_KEY }}
           LOCAL_PROPERTIES: ${{ secrets.LOCAL_PROPERTIES }}
         run: |
           if [ -n "$BASE_64_SIGNING_KEY" ] && [ -n "$LOCAL_PROPERTIES" ]; then
-            printf '%s' "$BASE_64_SIGNING_KEY" | tr -d '\n' | base64 -d > app/release_keystore.jks
-            printf '%s\n' "$LOCAL_PROPERTIES" > local.properties
+            printf '%s' "$BASE_64_SIGNING_KEY" | tr -d '\\n' | base64 -d > app/release_keystore.jks
+            printf '%s\\n' "$LOCAL_PROPERTIES" > local.properties
             echo "signed=true" >> "$GITHUB_OUTPUT"
           else
             echo "::warning::Signing secrets are not configured; this build will be unsigned and cannot replace a differently signed installation."
             echo "signed=false" >> "$GITHUB_OUTPUT"
           fi
-        id: signing
 
       - name: Build GitHub Release APKs
         run: ./gradlew assembleGithubRelease
