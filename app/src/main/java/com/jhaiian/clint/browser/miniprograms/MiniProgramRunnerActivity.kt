@@ -55,6 +55,7 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -97,15 +98,27 @@ import java.util.concurrent.TimeUnit
  * Tapping a card opens its address in the browser like a normal page.
  */
 class MiniProgramRunnerActivity : ComponentActivity() {
+    private var programId by mutableStateOf("")
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val programId = intent.getStringExtra(EXTRA_PROGRAM_ID).orEmpty()
-        val program = MiniProgramStore(this).find(programId)
+        programId = intent.getStringExtra(EXTRA_PROGRAM_ID).orEmpty()
         setContent {
             ClintComposeTheme {
-                MiniProgramRunnerScreen(program = program, onExit = { finish() })
+                val program = remember(programId) {
+                    MiniProgramStore(this@MiniProgramRunnerActivity).find(programId)
+                }
+                key(programId) {
+                    MiniProgramRunnerScreen(program = program, onExit = { finish() })
+                }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        programId = intent.getStringExtra(EXTRA_PROGRAM_ID).orEmpty()
     }
 
     companion object {

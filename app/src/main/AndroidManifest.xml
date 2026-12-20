@@ -637,9 +637,12 @@
             android:configChanges="uiMode|screenSize|smallestScreenSize|screenLayout|orientation"
             android:parentActivityName=".browser.MainActivity" />
 
+        <!-- Own task so opening an article in the singleTask browser does
+             not clear the runner off the back stack. -->
         <activity
             android:name=".browser.miniprograms.MiniProgramRunnerActivity"
             android:exported="false"
+            android:launchMode="singleInstance"
             android:configChanges="uiMode|screenSize|smallestScreenSize|screenLayout|orientation"
             android:parentActivityName=".browser.MainActivity" />
 
