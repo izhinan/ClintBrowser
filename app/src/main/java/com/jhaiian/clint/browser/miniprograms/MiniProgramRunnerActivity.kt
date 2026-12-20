@@ -163,7 +163,8 @@ private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
     val backToTopScrollConnection = remember(density) {
         object : NestedScrollConnection {
             private var accumulated = 0f
-            private val threshold = with(density) { 48.dp.toPx() }
+            private val showThreshold = with(density) { 48.dp.toPx() }
+            private val hideThreshold = with(density) { 24.dp.toPx() }
 
             override fun onPreScroll(
                 available: Offset,
@@ -176,12 +177,12 @@ private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
                     when {
                         // Scrolling up past the threshold reveals the button,
                         // scrolling down past it hides it again.
-                        accumulated > threshold &&
+                        accumulated > showThreshold &&
                             gridState.firstVisibleItemIndex > 9 -> {
                             showBackToTop = true
                             accumulated = 0f
                         }
-                        accumulated < -threshold -> {
+                        accumulated < -hideThreshold -> {
                             showBackToTop = false
                             accumulated = 0f
                         }
