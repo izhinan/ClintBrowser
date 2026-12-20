@@ -238,38 +238,57 @@ private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
     fun currentCategory(): MiniProgramCategory? =
         rule?.categories?.getOrNull(selectedCategory)
 
-    fun cacheKey(): String {
+    // Immutable snapshot of what a request is for, captured when the
+    // request starts so prefetch/paging/cache keys cannot drift if the
+    // user switches category or search keyword mid-flight.
+    data class RequestContext(
+        val key: String,
+        val keyword: String?,
+        val category: MiniProgramCategory?,
+        val hasPaging: Boolean
+    )
+
+    fun currentRequestContext(): RequestContext {
         val keyword = searchKeyword
-        return if (keyword != null) {
+        val category = currentCategory()
+        val key = if (keyword != null) {
             "${program?.id}|search|$keyword"
         } else {
-            "${program?.id}|cat|${currentCategory()?.value.orEmpty()}"
+            "${program?.id}|cat|${category?.value.orEmpty()}"
         }
+        return RequestContext(
+            key = key,
+            keyword = keyword,
+            category = category,
+            hasPaging = if (keyword != null) {
+                rule?.searchHasPaging == true
+            } else {
+                rule?.hasPaging == true
+            }
+        )
     }
 
-    fun hasPagingNow(): Boolean =
-        if (searchKeyword != null) rule?.searchHasPaging == true
-        else rule?.hasPaging == true
-
-    suspend fun fetchPage(requestPage: Int): List<MiniProgramItem> {
+    suspend fun fetchPage(
+        request: RequestContext,
+        requestPage: Int
+    ): List<MiniProgramItem> {
         val activeRule = rule ?: return emptyList()
-        val keyword = searchKeyword
+        val keyword = request.keyword
         return if (keyword != null) {
             activeRule.fetchSearchItems(context, program!!, keyword, requestPage)
         } else {
-            activeRule.fetchItems(context, program!!, currentCategory(), requestPage)
+            activeRule.fetchItems(context, program!!, request.category, requestPage)
         }
     }
 
-    fun prefetchNext() {
-        if (endReached || !hasPagingNow() || program == null) return
-        val key = cacheKey()
-        val nextPage = page + 1
-        val pendingKey = "$key|$nextPage"
+    fun prefetchNext(request: RequestContext, currentPage: Int) {
+        if (!request.hasPaging || program == null) return
+        val nextPage = currentPage + 1
+        val pendingKey = "${request.key}|$nextPage"
         if (pendingKey in MiniProgramListCache.prefetched) return
         val requestGeneration = generation
         scope.launch {
-            runCatching { fetchPage(nextPage) }.onSuccess { fetched ->
+            runCatching { fetchPage(request, nextPage) }.onSuccess { fetched ->
                 if (requestGeneration == generation) {
                     MiniProgramListCache.prefetched[pendingKey] = fetched
                 }
@@ -281,7 +300,8 @@ private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
         val activeRule = rule ?: return
         if (program == null) return
         if (loading && !reset) return
-        val key = cacheKey()
+        val request = currentRequestContext()
+        val key = request.key
         if (reset && !isRefresh) {
             MiniProgramListCache.entries[key]?.let { cached ->
                 generation++
@@ -291,7 +311,7 @@ private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
                 error = null
                 loading = false
                 refreshing = false
-                prefetchNext()
+                if (!cached.endReached) prefetchNext(request, cached.page)
                 return
             }
         }
@@ -304,15 +324,15 @@ private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
             try {
                 val fetched = if (!reset) {
                     MiniProgramListCache.prefetched.remove("$key|$requestPage")
-                        ?: fetchPage(requestPage)
+                        ?: fetchPage(request, requestPage)
                 } else {
-                    fetchPage(requestPage)
+                    fetchPage(request, requestPage)
                 }
                 if (requestGeneration != generation) return@launch
                 if (reset) {
                     items = fetched.distinctBy { it.url + it.title }
                     page = 1
-                    endReached = !hasPagingNow() || fetched.isEmpty()
+                    endReached = !request.hasPaging || fetched.isEmpty()
                 } else {
                     val known = items.mapTo(HashSet()) { it.url + it.title }
                     val fresh = fetched.filter { (it.url + it.title) !in known }
@@ -322,7 +342,7 @@ private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
                 }
                 MiniProgramListCache.entries[key] =
                     MiniProgramListCache.Entry(items, page, endReached)
-                prefetchNext()
+                if (!endReached) prefetchNext(request, page)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
