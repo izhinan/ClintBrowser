@@ -14,11 +14,6 @@ import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.security.MessageDigest
-import javax.xml.xpath.XPathConstants
-import javax.xml.xpath.XPathFactory
-import org.xml.sax.InputSource
-import java.io.StringReader
-import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * Runs 海阔视界-style `js:` rules with Rhino, the same engine the original
@@ -162,7 +157,8 @@ class MiniProgramJsRuntime(
             }
             function require(url) {
                 var code = __bridge.requireCode(String(url));
-                return eval(code);
+                // Indirect eval so library globals land in the global scope.
+                return (0, eval)(code);
             }
             function rc(url) { return require(url); }
             function getUaObject() { return __bridge.getUaObject(); }
@@ -209,12 +205,26 @@ class MiniProgramJsRuntime(
             "${uri.scheme}://${uri.host}/"
         }.getOrDefault("")
 
-        fun request(url: String, optionsJson: String): String {
+        fun request(rawUrl: String, optionsJson: String): String {
             val options = parseOptions(optionsJson)
             val headers = rule.headers.toMutableMap()
-            options.optJSONObject("headers")?.let { obj ->
+            // Rules may append @Headers={...} to the address.
+            var url = rawUrl
+            val headersAt = url.indexOf("@Headers=", ignoreCase = true)
+            if (headersAt > 0) {
+                runCatching { JSONObject(url.substring(headersAt + 9)) }.getOrNull()
+                    ?.let { obj -> obj.keys().forEach { key -> headers[key] = obj.optString(key) } }
+                url = url.substring(0, headersAt)
+            }
+            val headersObj = options.optJSONObject("headers")
+                ?: options.optString("headers").takeIf { it.isNotBlank() }
+                    ?.let { runCatching { JSONObject(it) }.getOrNull() }
+            headersObj?.let { obj ->
                 obj.keys().forEach { key -> headers[key] = obj.optString(key) }
             }
+            val userAgent = headers.entries
+                .firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.value
+                ?: rule.userAgent
             val method = options.optString("method", "GET")
             val body = options.optString("body").ifEmpty { options.optString("data") }
                 .takeIf { it.isNotEmpty() }
@@ -223,7 +233,7 @@ class MiniProgramJsRuntime(
             val result = MiniProgramHttp.fetch(
                 url = url,
                 headers = headers,
-                userAgent = rule.userAgent,
+                userAgent = userAgent,
                 method = method,
                 body = body,
                 bodyContentType = contentType,
@@ -273,17 +283,22 @@ class MiniProgramJsRuntime(
                 .toString()
 
         private fun evaluateXPath(html: String, exp: String): List<String> {
-            val factory = DocumentBuilderFactory.newInstance().apply {
-                isNamespaceAware = false
-                runCatching {
-                    setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+            // Rules pass HTML, not XML, so evaluate against the Jsoup tree.
+            val document = MiniProgramSelectors.parseDocument(html, pageUrl)
+            val attr = Regex("""/@([\w-]+)$""").find(exp)?.groupValues?.getOrNull(1)
+            val elementExp = when {
+                attr != null -> exp.dropLast(attr.length + 2)
+                exp.endsWith("/text()") -> exp.dropLast(7)
+                else -> exp
+            }
+            val elements = document.selectXpath(elementExp)
+            return elements.map { element ->
+                if (attr != null) {
+                    element.attr("abs:$attr").ifBlank { element.attr(attr) }
+                } else {
+                    element.text()
                 }
             }
-            val document = factory.newDocumentBuilder()
-                .parse(InputSource(StringReader(html)))
-            val nodes = XPathFactory.newInstance().newXPath()
-                .evaluate(exp, document, XPathConstants.NODESET) as org.w3c.dom.NodeList
-            return (0 until nodes.length).map { nodes.item(it).textContent.orEmpty() }
         }
 
         fun setResult(json: String) {
@@ -402,7 +417,14 @@ class MiniProgramJsRuntime(
             "java.lang.Number",
             "java.lang.Short",
             "java.lang.StringBuffer",
-            "java.lang.StringBuilder"
+            "java.lang.StringBuilder",
+            // Common safe helpers rules reach for directly.
+            "java.math.BigDecimal",
+            "java.math.BigInteger",
+            "java.net.URLDecoder",
+            "java.net.URLEncoder",
+            "java.security.MessageDigest",
+            "java.text.SimpleDateFormat"
         )
         private val DENIED_CLASSES = setOf(
             "java.util.ServiceLoader"
