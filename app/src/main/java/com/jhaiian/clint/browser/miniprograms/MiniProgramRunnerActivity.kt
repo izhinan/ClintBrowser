@@ -139,11 +139,12 @@ class MiniProgramRunnerActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        programId = intent.getStringExtra(EXTRA_PROGRAM_ID).orEmpty()
+        val newId = intent.getStringExtra(EXTRA_PROGRAM_ID).orEmpty()
+        if (newId.isNotEmpty()) programId = newId
     }
 
     companion object {
-        private const val EXTRA_PROGRAM_ID = "extra_mini_program_id"
+        const val EXTRA_PROGRAM_ID = "extra_mini_program_id"
 
         fun intent(context: Context, programId: String): Intent =
             Intent(context, MiniProgramRunnerActivity::class.java)
@@ -405,6 +406,7 @@ private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
             Intent(context, MainActivity::class.java)
                 .setData(Uri.parse(url))
                 .putExtra(MainActivity.EXTRA_FROM_MINI_PROGRAM, true)
+                .putExtra(MainActivity.EXTRA_MINI_PROGRAM_ID, program?.id)
         )
     }
 
