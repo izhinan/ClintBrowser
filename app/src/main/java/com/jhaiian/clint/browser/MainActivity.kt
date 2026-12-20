@@ -663,9 +663,11 @@ open class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActi
                     return
                 }
                 // Article opened from a mini program: one back returns to
-                // the runner instead of the exit confirmation.
+                // the runner instead of the exit confirmation. Move the
+                // browser task behind the runner rather than finishing it,
+                // so backing out of the runner lands on the browser home.
                 if (activeTab != null && activeTab.id == miniProgramTabId) {
-                    finish()
+                    moveTaskToBack(true)
                     return
                 }
                 handleExitConfirmation()
