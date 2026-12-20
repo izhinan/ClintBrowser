@@ -196,7 +196,6 @@ internal fun MainScreen(activity: MainActivity, state: MainUiState) {
                     Modifier
                         .fillMaxSize()
                         .padding(
-                            top = with(density) { effectiveStatusBarPx.toDp() },
                             bottom = with(density) { effectiveNavBarPx.toDp() }
                         )
                 ) {
