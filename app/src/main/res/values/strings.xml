@@ -2334,7 +2334,8 @@
     <string name="mini_programs_source">规则内容</string>
     <string name="mini_programs_save">保存</string>
     <string name="mini_programs_delete">删除</string>
-    <string name="mini_programs_import_hint">支持导入文本或 JSON 规则文件</string>
+    <string name="mini_programs_import_hint">支持导入文本或 JSON 规则文件，长按小程序可编辑规则</string>
+    <string name="mini_programs_edit">编辑规则</string>
     <string name="user_scripts_settings_summary">Write or upload your own JavaScript to inject into web pages</string>
     <string name="user_scripts_master_switch_title">Enable User Scripts</string>
     <string name="user_scripts_master_switch_summary">Inject your saved scripts into the pages you visit</string>

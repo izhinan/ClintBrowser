@@ -107,6 +107,26 @@ class MiniProgramStore(context: Context) {
     }
 
     @Synchronized
+    fun update(id: String, name: String?, source: String): Boolean {
+        val cleanedSource = source.trim()
+        if (cleanedSource.isEmpty()) return false
+        val current = getAll()
+        if (current.none { it.id == id }) return false
+        val cleanedName = name?.trim().takeUnless { it.isNullOrEmpty() }
+            ?: detectName(cleanedSource)
+        save(current.map {
+            if (it.id == id) {
+                it.copy(
+                    name = cleanedName,
+                    source = cleanedSource,
+                    updatedAt = System.currentTimeMillis()
+                )
+            } else it
+        })
+        return true
+    }
+
+    @Synchronized
     fun delete(id: String): Boolean {
         val current = getAll()
         val remaining = current.filterNot { it.id == id }

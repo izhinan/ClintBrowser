@@ -5,6 +5,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -51,13 +53,14 @@ class MiniProgramsActivity : ComponentActivity() {
         }
     }
 
-    @OptIn(ExperimentalMaterial3Api::class)
+    @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             ClintComposeTheme {
                 var refresh by remember { mutableStateOf(0) }
                 var showEditor by remember { mutableStateOf(false) }
+                var editingProgram by remember { mutableStateOf<MiniProgram?>(null) }
                 var name by remember { mutableStateOf("") }
                 var source by remember { mutableStateOf("") }
                 val programs = remember(refresh) { store.getAll() }
@@ -70,7 +73,12 @@ class MiniProgramsActivity : ComponentActivity() {
                 }) { padding ->
                     Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
                         Text(getString(R.string.mini_programs_import_hint), style = MaterialTheme.typography.bodySmall)
-                        Button(onClick = { showEditor = true }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                        Button(onClick = {
+                            editingProgram = null
+                            name = ""
+                            source = ""
+                            showEditor = true
+                        }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
                             Text(getString(R.string.mini_programs_paste))
                         }
                         if (programs.isEmpty()) {
@@ -78,7 +86,17 @@ class MiniProgramsActivity : ComponentActivity() {
                         } else {
                             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 12.dp)) {
                                 items(programs, key = { it.id }) { program ->
-                                    Card(Modifier.fillMaxWidth()) {
+                                    Card(
+                                        Modifier.fillMaxWidth().combinedClickable(
+                                            onClick = {},
+                                            onLongClick = {
+                                                editingProgram = program
+                                                name = program.name
+                                                source = program.source
+                                                showEditor = true
+                                            }
+                                        )
+                                    ) {
                                         Column(Modifier.padding(12.dp)) {
                                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                                 Text(program.name, style = MaterialTheme.typography.titleMedium)
@@ -95,21 +113,36 @@ class MiniProgramsActivity : ComponentActivity() {
                 }
                 if (showEditor) {
                     AlertDialog(
-                        onDismissRequest = { showEditor = false },
-                        title = { Text(getString(R.string.mini_programs_paste)) },
+                        onDismissRequest = { showEditor = false; editingProgram = null },
+                        title = {
+                            Text(
+                                getString(
+                                    if (editingProgram != null) R.string.mini_programs_edit
+                                    else R.string.mini_programs_paste
+                                )
+                            )
+                        },
                         text = {
                             Column {
                                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text(getString(R.string.mini_programs_name)) }, singleLine = true)
-                                OutlinedTextField(value = source, onValueChange = { source = it }, label = { Text(getString(R.string.mini_programs_source)) }, minLines = 5)
+                                OutlinedTextField(value = source, onValueChange = { source = it }, label = { Text(getString(R.string.mini_programs_source)) }, minLines = 8, maxLines = 16)
                             }
                         },
                         confirmButton = {
                             TextButton(onClick = {
-                                runCatching { store.importSource(source, name.takeIf { it.isNotBlank() }) }
-                                source = ""; name = ""; showEditor = false; refresh++
+                                val editing = editingProgram
+                                runCatching {
+                                    if (editing != null) {
+                                        store.update(editing.id, name.takeIf { it.isNotBlank() }, source)
+                                    } else {
+                                        store.importSource(source, name.takeIf { it.isNotBlank() })
+                                    }
+                                }
+                                source = ""; name = ""; editingProgram = null
+                                showEditor = false; refresh++
                             }, enabled = source.isNotBlank()) { Text(getString(R.string.mini_programs_save)) }
                         },
-                        dismissButton = { TextButton(onClick = { showEditor = false }) { Text(getString(android.R.string.cancel)) } }
+                        dismissButton = { TextButton(onClick = { showEditor = false; editingProgram = null }) { Text(getString(android.R.string.cancel)) } }
                     )
                 }
             }
