@@ -210,9 +210,16 @@ private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
     }
 
     fun openItem(item: MiniProgramItem) {
-        if (!item.url.startsWith("http://") && !item.url.startsWith("https://")) return
+        // 海阔 jump schemes that simply mean "open this page in the browser".
+        var url = item.url.trim()
+        listOf("web://", "x5WebView://", "x5://").forEach { prefix ->
+            if (url.startsWith(prefix, ignoreCase = true)) {
+                url = url.substring(prefix.length)
+            }
+        }
+        if (!url.startsWith("http://") && !url.startsWith("https://")) return
         context.startActivity(
-            Intent(context, MainActivity::class.java).setData(Uri.parse(item.url))
+            Intent(context, MainActivity::class.java).setData(Uri.parse(url))
         )
     }
 
