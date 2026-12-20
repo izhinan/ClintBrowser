@@ -321,10 +321,12 @@ private fun menuEntryFor(
         )
         CustomizableMenuItem.MINI_PROGRAMS -> MenuEntryUi(
             item, item.icon(), label,
-            badge = if (snapshot.miniProgramCount > 0) {
+            checked = snapshot.isMiniProgramsEnabled,
+            badge = if (snapshot.isMiniProgramsEnabled && snapshot.miniProgramCount > 0) {
                 formatCompactCount(snapshot.miniProgramCount.toLong())
             } else null,
-            onClick = actions.onMiniPrograms
+            onClick = actions.onMiniPrograms,
+            onLongClick = actions.onOpenMiniProgramsSettings
         )
         CustomizableMenuItem.QUIVER_GUARD -> MenuEntryUi(
             item, item.icon(), label,

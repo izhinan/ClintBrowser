@@ -19,6 +19,25 @@ data class MiniProgram(
     val updatedAt: Long = System.currentTimeMillis()
 )
 
+/** Global on/off switch for the mini-programs feature, toggled from the browser menu. */
+object MiniProgramSettings {
+    private const val PREFS_NAME = "clint_mini_programs"
+    private const val KEY_ENABLED = "mini_programs_enabled"
+
+    fun isEnabled(context: Context): Boolean =
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_ENABLED, true)
+
+    fun setEnabled(context: Context, enabled: Boolean) {
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_ENABLED, enabled)
+            .apply()
+    }
+}
+
 class MiniProgramStore(context: Context) {
     private val preferences = context.applicationContext.getSharedPreferences(
         PREFS_NAME,

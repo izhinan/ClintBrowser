@@ -58,6 +58,7 @@ import com.jhaiian.clint.ui.theme.AppearancePrefs
 import com.jhaiian.clint.ui.theme.ThemeMode
 import com.jhaiian.clint.userscripts.UserScriptState
 import com.jhaiian.clint.userscripts.UserScriptsActivity
+import com.jhaiian.clint.browser.miniprograms.MiniProgramSettings
 import com.jhaiian.clint.browser.miniprograms.MiniProgramStore
 import com.jhaiian.clint.browser.miniprograms.MiniProgramsActivity
 import com.jhaiian.clint.util.get
@@ -102,6 +103,7 @@ internal data class BrowserMenuSnapshot(
     val canTranslatePage: Boolean,
     val isPageTranslated: Boolean,
     val layout: BrowserMenuLayout,
+    val isMiniProgramsEnabled: Boolean = true,
     val miniProgramCount: Int = 0,
     val isIncognito: Boolean = false
 )
@@ -128,6 +130,7 @@ internal class BrowserMenuActions(
     val onUserScripts: () -> Unit = {},
     val onOpenUserScriptsSettings: () -> Unit = {},
     val onMiniPrograms: () -> Unit = {},
+    val onOpenMiniProgramsSettings: () -> Unit = {},
     val onQuiverGuard: () -> Unit = {},
     val onOpenQuiverGuardSettings: () -> Unit = {},
     val onDisableQuiverGuardForSite: () -> Unit = {},
@@ -199,6 +202,7 @@ internal fun MainActivity.buildMenuSnapshot(previous: BrowserMenuSnapshot?): Bro
         canTranslatePage = isHttp,
         isPageTranslated = wv?.translator?.state?.value?.isRequested == true,
         layout = BrowserMenuCustomizationStore.readLayout(prefs),
+        isMiniProgramsEnabled = MiniProgramSettings.isEnabled(this),
         miniProgramCount = runCatching {
             MiniProgramStore(this).getAll().count { it.enabled }
         }.getOrDefault(0)
@@ -253,7 +257,13 @@ internal fun MainActivity.buildMenuActions(dismiss: () -> Unit): BrowserMenuActi
     onGrabber = { dismiss(); openGrabber() },
     onUserScripts = { dismiss(); UserScriptState.setEnabled(this, !UserScriptState.isEnabled(this)) },
     onOpenUserScriptsSettings = { dismiss(); startActivity(Intent(this, UserScriptsActivity::class.java)) },
-    onMiniPrograms = { dismiss(); startActivity(Intent(this, MiniProgramsActivity::class.java)) },
+    onMiniPrograms = {
+        dismiss()
+        MiniProgramSettings.setEnabled(this, !MiniProgramSettings.isEnabled(this))
+    },
+    onOpenMiniProgramsSettings = {
+        dismiss(); startActivity(Intent(this, MiniProgramsActivity::class.java))
+    },
     onQuiverGuard = { dismiss(); toggleQuiverGuard() },
     onOpenQuiverGuardSettings = { dismiss(); startActivity(Intent(this, QuiverGuardActivity::class.java)) },
     onDisableQuiverGuardForSite = { dismiss(); toggleQuiverGuardForCurrentSite() },
