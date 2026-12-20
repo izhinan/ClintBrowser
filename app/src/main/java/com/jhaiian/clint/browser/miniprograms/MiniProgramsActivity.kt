@@ -42,16 +42,13 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.UploadFile
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,7 +67,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jhaiian.clint.R
 import com.jhaiian.clint.settings.common.SettingsRow
+import com.jhaiian.clint.ui.ClintDialog
+import com.jhaiian.clint.ui.ClintDialogActionFooter
 import com.jhaiian.clint.ui.ClintDropdownMenu
+import com.jhaiian.clint.ui.ClintOutlinedTextField
 import com.jhaiian.clint.ui.ClintSwitch
 import com.jhaiian.clint.ui.listscreen.ClintSearchField
 import com.jhaiian.clint.ui.listscreen.ListSortKey
@@ -308,36 +308,17 @@ private fun MiniProgramsScreen(
     }
 
     if (showEditor) {
-        AlertDialog(
-            onDismissRequest = { showEditor = false; editingProgram = null },
-            title = {
-                Text(
-                    stringResource(
-                        if (editingProgram != null) R.string.mini_programs_edit
-                        else R.string.mini_programs_paste
-                    )
-                )
-            },
-            text = {
-                Column {
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it },
-                        label = { Text(stringResource(R.string.mini_programs_name)) },
-                        singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = source,
-                        onValueChange = { source = it },
-                        label = { Text(stringResource(R.string.mini_programs_source)) },
-                        minLines = 8,
-                        maxLines = 16
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
+        ClintDialog(
+            title = stringResource(
+                if (editingProgram != null) R.string.mini_programs_edit
+                else R.string.mini_programs_paste
+            ),
+            onDismiss = { showEditor = false; editingProgram = null },
+            footer = {
+                ClintDialogActionFooter(
+                    onCancel = { showEditor = false; editingProgram = null },
+                    positiveLabel = stringResource(R.string.mini_programs_save),
+                    onPositive = {
                         val editing = editingProgram
                         runCatching {
                             if (editing != null) {
@@ -352,15 +333,26 @@ private fun MiniProgramsScreen(
                         showEditor = false
                         refresh++
                     },
-                    enabled = source.isNotBlank()
-                ) { Text(stringResource(R.string.mini_programs_save)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showEditor = false; editingProgram = null }) {
-                    Text(stringResource(android.R.string.cancel))
-                }
+                    positiveEnabled = source.isNotBlank()
+                )
             }
-        )
+        ) {
+            ClintOutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                label = { Text(stringResource(R.string.mini_programs_name)) },
+                singleLine = true
+            )
+            ClintOutlinedTextField(
+                value = source,
+                onValueChange = { source = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                label = { Text(stringResource(R.string.mini_programs_source)) },
+                minLines = 8,
+                maxLines = 16
+            )
+        }
     }
 }
 
