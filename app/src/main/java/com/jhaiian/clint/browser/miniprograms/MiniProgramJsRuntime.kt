@@ -311,17 +311,24 @@ class MiniProgramJsRuntime(
             // Rules pass HTML, not XML, so evaluate against the Jsoup tree.
             val document = MiniProgramSelectors.parseDocument(html, pageUrl)
             val attr = Regex("""/@([\w-]+)$""").find(exp)?.groupValues?.getOrNull(1)
+            val directText = exp.endsWith("/text()")
             val elementExp = when {
                 attr != null -> exp.dropLast(attr.length + 2)
-                exp.endsWith("/text()") -> exp.dropLast(7)
+                directText -> exp.dropLast(7)
                 else -> exp
             }
             val elements = document.selectXpath(elementExp)
             return elements.map { element ->
-                if (attr != null) {
-                    element.attr("abs:$attr").ifBlank { element.attr(attr) }
-                } else {
-                    element.text()
+                when {
+                    attr != null ->
+                        element.attr("abs:$attr").ifBlank { element.attr(attr) }
+                    // XPath text() means direct text nodes only, unlike
+                    // Jsoup text() which merges descendant text.
+                    directText -> element.textNodes()
+                        .joinToString("") { it.text() }
+                        .replace(Regex("\\s+"), " ")
+                        .trim()
+                    else -> element.text()
                 }
             }
         }
