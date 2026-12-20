@@ -72,6 +72,7 @@ const val HOMEPAGE_ACTION_PROFILES = "profiles"
 const val HOMEPAGE_BLOCK_SEARCH = "search"
 const val HOMEPAGE_BLOCK_ACTIONS = "actions"
 const val HOMEPAGE_BLOCK_FAVORITES = "favorites"
+const val HOMEPAGE_BLOCK_MINI_PROGRAMS = "mini_programs"
 const val HOMEPAGE_BLOCK_RECENT = "recent"
 const val HOMEPAGE_BLOCK_WIDGETS = "widgets"
 
@@ -99,6 +100,7 @@ val HOMEPAGE_ALL_BLOCKS = listOf(
     HOMEPAGE_BLOCK_SEARCH,
     HOMEPAGE_BLOCK_ACTIONS,
     HOMEPAGE_BLOCK_FAVORITES,
+    HOMEPAGE_BLOCK_MINI_PROGRAMS,
     HOMEPAGE_BLOCK_RECENT,
     HOMEPAGE_BLOCK_WIDGETS
 )
@@ -208,11 +210,27 @@ private fun parseKeys(raw: String?, all: List<String>, appendMissing: Boolean, d
     return if (appendMissing) picked + all.filter { it !in picked } else picked
 }
 
+private fun parseSectionOrder(raw: String?, default: List<String>): List<String> {
+    val parsed = parseKeys(raw, HOMEPAGE_ALL_BLOCKS, true, default)
+    if (raw == null || HOMEPAGE_BLOCK_MINI_PROGRAMS in raw.split(',')) return parsed
+    // Existing saved orders predate the mini-programs block: place it between
+    // favorites and recent instead of appending it at the end.
+    val withoutMini = parsed - HOMEPAGE_BLOCK_MINI_PROGRAMS
+    val favoritesIndex = withoutMini.indexOf(HOMEPAGE_BLOCK_FAVORITES)
+    val recentIndex = withoutMini.indexOf(HOMEPAGE_BLOCK_RECENT)
+    val insertAt = when {
+        favoritesIndex >= 0 && (recentIndex < 0 || favoritesIndex < recentIndex) -> favoritesIndex + 1
+        recentIndex >= 0 -> recentIndex
+        else -> withoutMini.size
+    }
+    return withoutMini.toMutableList().apply { add(insertAt, HOMEPAGE_BLOCK_MINI_PROGRAMS) }
+}
+
 fun readHomepageLayout(context: Context, prefs: SharedPreferences, profileId: String? = null): HomepageLayout {
     val scope = HomeScope(prefs, profileId)
     val legacyRecentFirst = scope.bool(PREF_HOMEPAGE_RECENT_FIRST, false)
     val defaultOrder = if (legacyRecentFirst) {
-        listOf(HOMEPAGE_BLOCK_SEARCH, HOMEPAGE_BLOCK_ACTIONS, HOMEPAGE_BLOCK_RECENT, HOMEPAGE_BLOCK_FAVORITES, HOMEPAGE_BLOCK_WIDGETS)
+        listOf(HOMEPAGE_BLOCK_SEARCH, HOMEPAGE_BLOCK_ACTIONS, HOMEPAGE_BLOCK_RECENT, HOMEPAGE_BLOCK_FAVORITES, HOMEPAGE_BLOCK_MINI_PROGRAMS, HOMEPAGE_BLOCK_WIDGETS)
     } else HOMEPAGE_ALL_BLOCKS
     val legacyFullBrightness = scope.bool(PREF_HOMEPAGE_IMAGE_FULL_BRIGHTNESS, false)
     return HomepageLayout(
@@ -232,7 +250,7 @@ fun readHomepageLayout(context: Context, prefs: SharedPreferences, profileId: St
         recentCount = scope.int(PREF_HOMEPAGE_RECENT_COUNT, 5).coerceIn(1, 10),
         cardOpacity = scope.int(PREF_HOMEPAGE_CARD_OPACITY, 100).coerceIn(30, 100),
         cardCorner = scope.int(PREF_HOMEPAGE_CARD_CORNER, 20).coerceIn(4, 32),
-        sectionOrder = parseKeys(scope.raw(PREF_HOMEPAGE_SECTION_ORDER), HOMEPAGE_ALL_BLOCKS, true, defaultOrder),
+        sectionOrder = parseSectionOrder(scope.raw(PREF_HOMEPAGE_SECTION_ORDER), defaultOrder),
         quickActions = parseKeys(scope.raw(PREF_HOMEPAGE_QUICK_ACTIONS), HOMEPAGE_ALL_ACTIONS, false, HOMEPAGE_DEFAULT_ACTIONS),
         widgets = parseKeys(scope.raw(PREF_HOMEPAGE_WIDGETS), HOMEPAGE_ALL_WIDGETS, false, emptyList()),
         tileShape = scope.string(PREF_HOMEPAGE_TILE_SHAPE, HOMEPAGE_TILE_SQUIRCLE),
@@ -282,6 +300,7 @@ fun homepageBlockLabel(key: String): Int = when (key) {
     HOMEPAGE_BLOCK_SEARCH -> R.string.homepage_block_search
     HOMEPAGE_BLOCK_ACTIONS -> R.string.homepage_block_actions
     HOMEPAGE_BLOCK_FAVORITES -> R.string.home_favorites
+    HOMEPAGE_BLOCK_MINI_PROGRAMS -> R.string.mini_programs_title
     HOMEPAGE_BLOCK_RECENT -> R.string.home_recent
     else -> R.string.homepage_block_widgets
 }

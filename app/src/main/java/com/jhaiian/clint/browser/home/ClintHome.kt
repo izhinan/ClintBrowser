@@ -95,6 +95,9 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.jhaiian.clint.browser.miniprograms.MiniProgram
+import com.jhaiian.clint.browser.miniprograms.MiniProgramSettings
+import com.jhaiian.clint.browser.miniprograms.MiniProgramStore
 import com.jhaiian.clint.browser.menu.onMenuBookmarks
 import com.jhaiian.clint.browser.menu.onMenuDownloads
 import com.jhaiian.clint.browser.menu.onMenuHistory
@@ -183,6 +186,8 @@ internal fun ClintHomeScreen(activity: MainActivity, state: MainUiState, modifie
     val tileProfile = if (layout.separateTiles) profileId else null
     var tiles by remember { mutableStateOf<List<HomeTile>>(emptyList()) }
     var recent by remember { mutableStateOf<List<HomeSite>>(emptyList()) }
+    var miniPrograms by remember { mutableStateOf<List<MiniProgram>>(emptyList()) }
+    var miniProgramsEnabled by remember { mutableStateOf(false) }
     var iconVersion by remember { mutableIntStateOf(0) }
     var editRequest by remember { mutableStateOf<HomeEditRequest?>(null) }
     var openFolderId by remember { mutableStateOf<String?>(null) }
@@ -196,14 +201,26 @@ internal fun ClintHomeScreen(activity: MainActivity, state: MainUiState, modifie
     val scrollState = rememberScrollState()
     val thumbnailLayer = rememberGraphicsLayer()
 
-    LaunchedEffect(state.activeTabId, isIncognito, tileProfile) {
+    fun reloadMiniPrograms() {
+        miniProgramsEnabled = MiniProgramSettings.isEnabled(context)
+        miniPrograms = if (miniProgramsEnabled) {
+            MiniProgramStore(context).getAll().filter { it.enabled }
+        } else {
+            emptyList()
+        }
+    }
+
+    LaunchedEffect(state.activeTabId, isIncognito, tileProfile, refreshTick) {
         if (isIncognito) {
             tiles = emptyList()
             recent = emptyList()
+            miniPrograms = emptyList()
+            miniProgramsEnabled = false
             return@LaunchedEffect
         }
         tiles = loadHomeTiles(context, tileProfile)
         recent = loadRecentSites(context)
+        reloadMiniPrograms()
     }
     LaunchedEffect(Unit) { revealed = true }
     val reveal by animateFloatAsState(
@@ -448,6 +465,14 @@ internal fun ClintHomeScreen(activity: MainActivity, state: MainUiState, modifie
         val recentSection: @Composable () -> Unit = {
             HomeRecentSection(recentShown, openSite, recentMenu)
         }
+        val miniProgramsSection: @Composable () -> Unit = {
+            HomeMiniProgramsSection(
+                programs = miniPrograms,
+                columns = columns,
+                desktop = isDesktop,
+                onChanged = { reloadMiniPrograms() }
+            )
+        }
         val visibleWidgets = layout.widgets.filter {
             when (it) {
                 HOMEPAGE_WIDGET_CLOCK -> true
@@ -460,6 +485,7 @@ internal fun ClintHomeScreen(activity: MainActivity, state: MainUiState, modifie
                 HOMEPAGE_BLOCK_SEARCH -> true
                 HOMEPAGE_BLOCK_ACTIONS -> showQuickActions
                 HOMEPAGE_BLOCK_FAVORITES -> !isIncognito && showFavorites
+                HOMEPAGE_BLOCK_MINI_PROGRAMS -> !isIncognito && miniProgramsEnabled
                 HOMEPAGE_BLOCK_RECENT -> !isIncognito && showRecent
                 else -> !isIncognito && visibleWidgets.isNotEmpty()
             }
@@ -481,6 +507,7 @@ internal fun ClintHomeScreen(activity: MainActivity, state: MainUiState, modifie
                 }
                 HOMEPAGE_BLOCK_ACTIONS -> if (isDesktop) HomeDesktopActions(actions, actionsPerRow) else HomeQuickActions(actions)
                 HOMEPAGE_BLOCK_FAVORITES -> favoritesSection()
+                HOMEPAGE_BLOCK_MINI_PROGRAMS -> miniProgramsSection()
                 HOMEPAGE_BLOCK_RECENT -> recentSection()
                 else -> HomeWidgets(
                     items = visibleWidgets,
@@ -503,6 +530,7 @@ internal fun ClintHomeScreen(activity: MainActivity, state: MainUiState, modifie
                         if (!isIncognito) {
                             tiles = loadHomeTiles(context, tileProfile)
                             recent = loadRecentSites(context)
+                            reloadMiniPrograms()
                         }
                         refreshTick++
                         delay(450)

@@ -42,6 +42,9 @@ import androidx.compose.ui.unit.dp
 import androidx.preference.PreferenceManager
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.customSearchEngineName
+import com.jhaiian.clint.browser.miniprograms.MiniProgram
+import com.jhaiian.clint.browser.miniprograms.MiniProgramSettings
+import com.jhaiian.clint.browser.miniprograms.MiniProgramStore
 import com.jhaiian.clint.browser.engineDisplayName
 import com.jhaiian.clint.browser.searchEngineFor
 import com.jhaiian.clint.ui.theme.LocalClintColors
@@ -87,6 +90,14 @@ private fun HomepagePreviewContent(layout: HomepageLayout, profileId: String?) {
     val tileProfile = if (layout.separateTiles) profileId else null
     val tiles by produceState<List<HomeTile>>(emptyList(), tileProfile) { value = loadHomeTiles(context, tileProfile) }
     val recent by produceState<List<HomeSite>>(emptyList()) { value = loadRecentSites(context) }
+    val miniProgramsEnabled = remember { MiniProgramSettings.isEnabled(context) }
+    val miniPrograms by produceState<List<MiniProgram>>(emptyList(), miniProgramsEnabled) {
+        value = if (miniProgramsEnabled) {
+            withContext(Dispatchers.IO) { MiniProgramStore(context).getAll().filter { it.enabled } }
+        } else {
+            emptyList()
+        }
+    }
     val design = layout.design
     val darkImage = layout.imageSeparateDark && !colors.isLight
     val bgImage by produceState<ImageBitmap?>(null, design, layout.imageVersion, profileId, darkImage, layout.imageBlur) {
@@ -138,6 +149,7 @@ private fun HomepagePreviewContent(layout: HomepageLayout, profileId: String?) {
             HOMEPAGE_BLOCK_SEARCH -> true
             HOMEPAGE_BLOCK_ACTIONS -> layout.showQuickActions && actions.isNotEmpty()
             HOMEPAGE_BLOCK_FAVORITES -> layout.showFavorites
+            HOMEPAGE_BLOCK_MINI_PROGRAMS -> miniProgramsEnabled
             HOMEPAGE_BLOCK_RECENT -> layout.showRecent && recentShown.isNotEmpty()
             else -> visibleWidgets.isNotEmpty()
         }
@@ -236,6 +248,12 @@ private fun HomepagePreviewContent(layout: HomepageLayout, profileId: String?) {
                                 }
                             }
                         }
+                        HOMEPAGE_BLOCK_MINI_PROGRAMS -> HomeMiniProgramsSection(
+                            programs = miniPrograms,
+                            columns = columns,
+                            desktop = false,
+                            onChanged = {}
+                        )
                         HOMEPAGE_BLOCK_RECENT -> Column(Modifier.fillMaxWidth()) {
                             HomeSectionTitle(stringResource(R.string.home_recent))
                             HomeRecentCard(recentShown, {}, { emptyList() })
