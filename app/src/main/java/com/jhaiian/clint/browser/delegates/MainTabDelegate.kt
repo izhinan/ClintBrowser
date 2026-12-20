@@ -499,6 +499,16 @@ internal fun MainActivity.closeMiniProgramTab() {
     val tab = tabManager.activeTab ?: return
     val openerId = tab.openerTabId
     if (openerId != null && closeTabAndSwitchTo(tab, openerId)) return
-    if (closeTabToLastUsed(tab)) return
+    // Opened in the current tab (like a favorite): go home in place.
     loadUrl(getHomepageUrl(false))
+}
+
+/** Opens a mini program in the current tab, like tapping a favorite. */
+internal fun MainActivity.openMiniProgramInCurrentTab(programId: String) {
+    val tab = tabManager.activeTab ?: run {
+        openMiniProgramTab(programId)
+        return
+    }
+    tab.openerTabId = null
+    loadUrl(com.jhaiian.clint.browser.miniprograms.miniProgramTabUrl(programId))
 }

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Code
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.miniprograms.MiniProgram
 import com.jhaiian.clint.browser.MainActivity
+import com.jhaiian.clint.browser.delegates.openMiniProgramInCurrentTab
 import com.jhaiian.clint.browser.delegates.openMiniProgramTab
 import com.jhaiian.clint.browser.miniprograms.MiniProgramStore
 import com.jhaiian.clint.browser.miniprograms.MiniProgramsActivity
@@ -118,13 +120,22 @@ internal fun HomeMiniProgramsSection(
                                 program = program,
                                 desktop = desktop,
                                 onClick = {
-                                    (context as? MainActivity)?.openMiniProgramTab(program.id)
+                                    (context as? MainActivity)?.openMiniProgramInCurrentTab(program.id)
                                 },
                                 onLongClick = { menuId = program.id }
                             ) {
                                 if (menuId == program.id) {
                                     HomeTileMenu(
                                         entries = listOf(
+                                            HomeMenuEntry(
+                                                Icons.AutoMirrored.Filled.OpenInNew,
+                                                stringResource(
+                                                    com.jhaiian.clint.R.string.link_open_in_new_tab
+                                                )
+                                            ) {
+                                                (context as? MainActivity)
+                                                    ?.openMiniProgramTab(program.id)
+                                            },
                                             HomeMenuEntry(Icons.Filled.Edit, editLabel) { openEditor(program) },
                                             HomeMenuEntry(Icons.Filled.Delete, removeLabel) {
                                                 store.delete(program.id)
