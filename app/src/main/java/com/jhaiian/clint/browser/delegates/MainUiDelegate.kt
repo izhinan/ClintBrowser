@@ -1,5 +1,6 @@
 package com.jhaiian.clint.browser.delegates
 import com.jhaiian.clint.browser.find.findSuggestionFor
+import com.jhaiian.clint.browser.miniprograms.miniProgramIdFromUrl
 import com.jhaiian.clint.browser.home.isClintHomeUrl
 import com.jhaiian.clint.browser.webview.WebAppearance
 import com.jhaiian.clint.browser.*
@@ -331,6 +332,7 @@ internal fun MainActivity.loadUrl(input: String) {
     val wv = tabManager.activeTab?.webView ?: return
     tabManager.activeTab?.url = url
     uiState.isHomePage = isClintHomeUrl(url)
+    uiState.miniProgramId = miniProgramIdFromUrl(url)
     val headers = buildRequestHeaders(url)
     tabManager.activeTab?.let { prepareCacheForNavigation(it, url) }
     if (headers != null) wv.loadUrl(url, headers) else wv.loadUrl(url)
@@ -353,8 +355,9 @@ internal fun MainActivity.formatUrl(input: String): String {
 internal fun MainActivity.updateAddressBar(url: String) {
     val isHome = isClintHomeUrl(url)
     uiState.isHomePage = isHome
+    uiState.miniProgramId = miniProgramIdFromUrl(url)
     if (uiState.searchOverlayOpen) return
-    val shown = if (isHome) "" else url
+    val shown = if (isHome || uiState.miniProgramId != null) "" else url
     val secure = shown.startsWith("https://")
     uiState.addressBarTextTop = shown
     uiState.addressBarSecureTop = secure

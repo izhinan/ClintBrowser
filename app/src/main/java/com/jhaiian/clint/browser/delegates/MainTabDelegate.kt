@@ -448,3 +448,57 @@ private fun MainActivity.closeTabAndSwitchTo(tab: BrowserTab, targetId: String):
     discardTab(tab)
     return activateTab(targetId)
 }
+
+/** Opens (or reuses) the special tab hosting a mini program runner. */
+internal fun MainActivity.openMiniProgramTab(programId: String) {
+    val url = com.jhaiian.clint.browser.miniprograms.miniProgramTabUrl(programId)
+    val existing = tabManager.tabs.indexOfFirst { it.url == url }
+    if (existing >= 0) {
+        captureActiveTabThumbnail()
+        activateTab(existing)
+        return
+    }
+    openNewTab(
+        isIncognito = false,
+        url = url,
+        openerTabId = tabManager.activeTab?.id
+    )
+}
+
+/** Opens an article from a mini program in its own tab, reusing one tab. */
+internal fun MainActivity.openMiniProgramArticle(url: String) {
+    val openerId = tabManager.activeTab?.id
+    val existing = tabManager.tabs.indexOfFirst {
+        it.openerTabId == openerId &&
+            com.jhaiian.clint.browser.miniprograms.miniProgramIdFromUrl(it.url) == null &&
+            it.url != url &&
+            it.openedExternally
+    }
+    if (existing >= 0 && activateTab(existing)) {
+        tabManager.activeTab?.webView?.loadUrlReplacingHistory(url)
+        tabManager.activeTab?.url = url
+        updateAddressBar(url)
+        return
+    }
+    val sameUrl = tabManager.tabs.indexOfFirst { it.url == url }
+    if (sameUrl >= 0) {
+        captureActiveTabThumbnail()
+        activateTab(sameUrl)
+        return
+    }
+    openNewTab(
+        isIncognito = false,
+        url = url,
+        openerTabId = openerId,
+        openedExternally = true
+    )
+}
+
+/** Back from a mini program tab: close it and return to its opener. */
+internal fun MainActivity.closeMiniProgramTab() {
+    val tab = tabManager.activeTab ?: return
+    val openerId = tab.openerTabId
+    if (openerId != null && closeTabAndSwitchTo(tab, openerId)) return
+    if (closeTabToLastUsed(tab)) return
+    loadUrl(getHomepageUrl(false))
+}

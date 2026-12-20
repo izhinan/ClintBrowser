@@ -1,5 +1,7 @@
 package com.jhaiian.clint.browser
 import com.jhaiian.clint.browser.home.ClintHomeScreen
+import com.jhaiian.clint.browser.miniprograms.MiniProgramRunnerScreen
+import com.jhaiian.clint.browser.miniprograms.MiniProgramStore
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -182,6 +184,20 @@ internal fun MainScreen(activity: MainActivity, state: MainUiState) {
                         bottom = with(density) { state.contentPaddingBottomPx.toDp() }
                     )
             )
+        }
+
+        val miniProgramId = state.miniProgramId
+        if (miniProgramId != null && !state.isFullscreen) {
+            val program = androidx.compose.runtime.remember(miniProgramId) {
+                MiniProgramStore(activity).find(miniProgramId)
+            }
+            androidx.compose.runtime.key(miniProgramId) {
+                MiniProgramRunnerScreen(
+                    program = program,
+                    onExit = { activity.closeMiniProgramTab() },
+                    onOpenArticle = { url -> activity.openMiniProgramArticle(url) }
+                )
+            }
         }
 
         if (!state.isFullscreen && !state.isHomePage && !state.searchOverlayOpen && !tabSwitcherOpen && state.video.floatingButton) {

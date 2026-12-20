@@ -1,5 +1,4 @@
 package com.jhaiian.clint.browser
-import com.jhaiian.clint.browser.miniprograms.MiniProgramRunnerActivity
 import com.jhaiian.clint.browser.network.NetworkSwitchMonitor
 import com.jhaiian.clint.settings.datasaver.DataSaverMode
 import com.jhaiian.clint.browser.delegates.*
@@ -122,6 +121,7 @@ open class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActi
         const val ACTION_VOICE_SEARCH = "com.jhaiian.clint.action.VOICE_SEARCH"
         const val EXTRA_FROM_MINI_PROGRAM = "extra_from_mini_program"
         const val EXTRA_MINI_PROGRAM_ID = "extra_mini_program_id"
+        const val EXTRA_OPEN_MINI_PROGRAM_ID = "extra_open_mini_program_id"
         const val EXTRA_ENGINE_RESTART = "extra_engine_restart"
         const val EXTRA_ENGINE_RESTART_REQUEST = "extra_engine_restart_request"
     }
@@ -414,12 +414,18 @@ open class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActi
                 }
             }
         }
+        intent.getStringExtra(EXTRA_OPEN_MINI_PROGRAM_ID)?.let { openMiniProgramTab(it) }
         searchAction?.let(::runSearchAction)
         setupBackPressedDispatcher()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        intent.getStringExtra(EXTRA_OPEN_MINI_PROGRAM_ID)?.let {
+            setIntent(Intent())
+            openMiniProgramTab(it)
+            return
+        }
         webAppShortcutId?.let { webAppId ->
             openOrResumeShortcutTab(webAppId, null, intent.getStringExtra(EXTRA_SHORTCUT_TARGET_URL))
             return
@@ -682,28 +688,8 @@ open class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActi
                 if (activeTab != null && returnHomeOnBack(activeTab)) {
                     return
                 }
-                // Article opened from a mini program: one back returns to
-                // the runner instead of the exit confirmation. Bring the
-                // runner task to the front (rather than finishing or
-                // backgrounding the browser task) so the task order stays
-                // runner over browser, and backing out of the runner then
-                // lands on the browser home.
-                if (activeTab != null && activeTab.id == miniProgramTabId) {
-                    val runnerIntent = Intent(
-                        this@MainActivity,
-                        MiniProgramRunnerActivity::class.java
-                    ).addFlags(
-                        Intent.FLAG_ACTIVITY_NEW_TASK or
-                            Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
-                            Intent.FLAG_ACTIVITY_SINGLE_TOP
-                    )
-                    miniProgramId?.let {
-                        runnerIntent.putExtra(
-                            MiniProgramRunnerActivity.EXTRA_PROGRAM_ID,
-                            it
-                        )
-                    }
-                    startActivity(runnerIntent)
+                if (uiState.miniProgramId != null) {
+                    closeMiniProgramTab()
                     return
                 }
                 handleExitConfirmation()

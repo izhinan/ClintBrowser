@@ -167,9 +167,26 @@ private object MiniProgramListCache {
     val prefetched = mutableMapOf<String, List<MiniProgramItem>>()
 }
 
+internal const val MINI_PROGRAM_TAB_PATH = "/clint/mini-program/"
+
+internal fun miniProgramTabUrl(programId: String): String =
+    "https://appassets.androidplatform.net$MINI_PROGRAM_TAB_PATH$programId"
+
+internal fun miniProgramIdFromUrl(url: String?): String? {
+    if (url.isNullOrEmpty()) return null
+    val path = runCatching { Uri.parse(url).path.orEmpty() }.getOrDefault("")
+    if (!path.startsWith(MINI_PROGRAM_TAB_PATH)) return null
+    return path.removePrefix(MINI_PROGRAM_TAB_PATH)
+        .substringBefore('/').takeIf { it.isNotEmpty() }
+}
+
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
+internal fun MiniProgramRunnerScreen(
+    program: MiniProgram?,
+    onExit: () -> Unit,
+    onOpenArticle: (String) -> Unit = {}
+) {
     val colors = LocalClintColors.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -402,12 +419,7 @@ private fun MiniProgramRunnerScreen(program: MiniProgram?, onExit: () -> Unit) {
             Toast.makeText(context, "这个链接还打不开", Toast.LENGTH_SHORT).show()
             return
         }
-        context.startActivity(
-            Intent(context, MainActivity::class.java)
-                .setData(Uri.parse(url))
-                .putExtra(MainActivity.EXTRA_FROM_MINI_PROGRAM, true)
-                .putExtra(MainActivity.EXTRA_MINI_PROGRAM_ID, program?.id)
-        )
+        onOpenArticle(url)
     }
 
     fun openItem(item: MiniProgramItem) {

@@ -44,7 +44,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jhaiian.clint.R
 import com.jhaiian.clint.browser.miniprograms.MiniProgram
-import com.jhaiian.clint.browser.miniprograms.MiniProgramRunnerActivity
+import com.jhaiian.clint.browser.MainActivity
+import com.jhaiian.clint.browser.delegates.openMiniProgramTab
 import com.jhaiian.clint.browser.miniprograms.MiniProgramStore
 import com.jhaiian.clint.ui.ClintDialog
 import com.jhaiian.clint.ui.ClintDialogActionFooter
@@ -106,9 +107,7 @@ internal fun HomeMiniProgramsSection(
                                 program = program,
                                 desktop = desktop,
                                 onClick = {
-                                    context.startActivity(
-                                        MiniProgramRunnerActivity.intent(context, program.id)
-                                    )
+                                    (context as? MainActivity)?.openMiniProgramTab(program.id)
                                 },
                                 onLongClick = { menuId = program.id }
                             ) {

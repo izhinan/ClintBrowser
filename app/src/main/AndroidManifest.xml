@@ -642,7 +642,6 @@
         <activity
             android:name=".browser.miniprograms.MiniProgramRunnerActivity"
             android:exported="false"
-            android:launchMode="singleInstance"
             android:configChanges="uiMode|screenSize|smallestScreenSize|screenLayout|orientation"
             android:parentActivityName=".browser.MainActivity" />
 

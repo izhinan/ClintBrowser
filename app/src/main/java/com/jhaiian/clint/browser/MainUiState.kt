@@ -85,6 +85,7 @@ internal class MainUiState(private val desktopMode: DesktopMode) {
     var isBookmarked by mutableStateOf(false)
     var hasActiveUrl by mutableStateOf(false)
     var isHomePage by mutableStateOf(false)
+    var miniProgramId by mutableStateOf<String?>(null)
     val isDesktopMode: Boolean get() = desktopMode.enabled
     var homepageRefresh by mutableIntStateOf(0)
 

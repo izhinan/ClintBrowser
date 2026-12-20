@@ -140,12 +140,19 @@ internal fun isClintHomeUrl(url: String?): Boolean {
 }
 
 internal fun serveClintHome(context: Context, url: Uri): WebResourceResponse {
-    if (url.path?.trimEnd('/') != CLINT_HOME_PATH) {
+    val miniProgramId = com.jhaiian.clint.browser.miniprograms
+        .miniProgramIdFromUrl(url.toString())
+    if (url.path?.trimEnd('/') != CLINT_HOME_PATH && miniProgramId == null) {
         return WebResourceResponse(
             "text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0))
         )
     }
-    val title = TextUtils.htmlEncode(context.getString(R.string.new_tab))
+    val title = TextUtils.htmlEncode(
+        miniProgramId?.let {
+            com.jhaiian.clint.browser.miniprograms.MiniProgramStore(context)
+                .find(it)?.name
+        } ?: context.getString(R.string.new_tab)
+    )
     val html = "<!doctype html><html><head><meta charset=\"utf-8\">" +
         "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
         "<meta name=\"color-scheme\" content=\"light dark\">" +

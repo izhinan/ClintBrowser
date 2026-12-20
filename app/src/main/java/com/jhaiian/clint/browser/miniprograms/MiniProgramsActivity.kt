@@ -1,5 +1,8 @@
 package com.jhaiian.clint.browser.miniprograms
 
+import android.content.Intent
+import com.jhaiian.clint.browser.MainActivity
+
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -103,7 +106,14 @@ class MiniProgramsActivity : ComponentActivity() {
                     onMasterEnabledChange = { MiniProgramSettings.setEnabled(this, it) },
                     onImportFile = { openRule.launch(arrayOf("text/*", "application/json")) },
                     onRunProgram = { program ->
-                        startActivity(MiniProgramRunnerActivity.intent(this, program.id))
+                        startActivity(
+                            Intent(this, MainActivity::class.java)
+                                .putExtra(
+                                    MainActivity.EXTRA_OPEN_MINI_PROGRAM_ID,
+                                    program.id
+                                )
+                        )
+                        finish()
                     },
                     onExit = { finish() }
                 )
