@@ -647,6 +647,19 @@ internal fun MiniProgramRunnerScreen(
         if (rule != null) load(reset = true)
     }
 
+    // Restore scroll once items are present (initial index alone is
+    // clamped while the list is still empty).
+    var scrollRestored by remember(program?.id) { mutableStateOf(false) }
+    LaunchedEffect(items.isNotEmpty()) {
+        if (!scrollRestored && items.isNotEmpty() && savedUiState != null) {
+            gridState.scrollToItem(
+                savedUiState.scrollIndex.coerceAtMost(items.size),
+                savedUiState.scrollOffset
+            )
+            scrollRestored = true
+        }
+    }
+
     // Remember category/scroll/search so switching to an article tab and
     // back restores the same place instead of resetting.
     LaunchedEffect(program?.id, selectedCategory, searchKeyword) {
@@ -654,6 +667,9 @@ internal fun MiniProgramRunnerScreen(
         snapshotFlow {
             gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset
         }.collect { (index, offset) ->
+            if (!scrollRestored && savedUiState != null && items.isEmpty()) {
+                return@collect
+            }
             MiniProgramListCache.uiStates[current.id] =
                 MiniProgramListCache.UiState(
                     categoryValue = currentCategory()?.value,
