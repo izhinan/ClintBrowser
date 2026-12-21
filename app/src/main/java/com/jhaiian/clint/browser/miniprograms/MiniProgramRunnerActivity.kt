@@ -1272,6 +1272,19 @@ internal fun MiniProgramRunnerScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
+                            if (loadingPrevious) {
+                                item(key = "loading-previous", span = { GridItemSpan(maxLineSpan) }) {
+                                    Box(
+                                        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        CircularProgressIndicator(
+                                            color = colors.primary,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                    }
+                                }
+                            }
                             if (searchKeyword == null && rule != null && rule.categories.isNotEmpty()) {
                                 item(key = "categories", span = { GridItemSpan(maxLineSpan) }) {
                                     if (categoriesExpanded) {
