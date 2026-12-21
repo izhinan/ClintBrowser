@@ -464,6 +464,18 @@ internal fun MiniProgramRunnerScreen(
         )
     }
 
+    // Pad each page to a multiple of 3 with invisible spacers so page
+    // boundaries always start at a row head, whichever direction pages
+    // are attached from.
+    fun padPage(pageItems: List<MiniProgramItem>, pageNumber: Int): List<MiniProgramItem> {
+        val remainder = pageItems.size % 3
+        if (remainder == 0 || pageItems.isEmpty()) return pageItems
+        val spacers = (1..(3 - remainder)).map { index ->
+            MiniProgramItem("", "", "", "spacer:$pageNumber:$index:${pageItems.size}")
+        }
+        return pageItems + spacers
+    }
+
     suspend fun fetchPage(
         request: RequestContext,
         requestPage: Int
@@ -541,13 +553,17 @@ internal fun MiniProgramRunnerScreen(
                 }
                 if (requestGeneration != generation) return@launch
                 if (reset) {
-                    items = fetched.distinctBy { it.url + it.title }
+                    items = padPage(fetched.distinctBy { it.url + it.title }, 1)
                     page = 1
                     firstPage = 1
                     endReached = !request.hasPaging || fetched.isEmpty()
                 } else {
                     val known = items.mapTo(HashSet()) { it.url + it.title }
-                    val fresh = fetched.distinctBy { it.url + it.title }.filter { (it.url + it.title) !in known }
+                    val fresh = padPage(
+                        fetched.distinctBy { it.url + it.title }
+                            .filter { (it.url + it.title) !in known },
+                        requestPage
+                    )
                     items = items + fresh
                     page = requestPage
                     if (fresh.isEmpty()) endReached = true
@@ -593,7 +609,7 @@ internal fun MiniProgramRunnerScreen(
             try {
                 val fetched = fetchPage(request, target)
                 if (requestGeneration != generation) return@launch
-                items = fetched.distinctBy { it.url + it.title }
+                items = padPage(fetched.distinctBy { it.url + it.title }, target)
                 page = target
                 firstPage = target
                 endReached = !request.hasPaging || fetched.isEmpty()
@@ -630,7 +646,11 @@ internal fun MiniProgramRunnerScreen(
                     .remove("${request.key}|$target") ?: fetchPage(request, target)
                 if (requestGeneration != generation) return@launch
                 val known = items.mapTo(HashSet()) { it.url + it.title }
-                val fresh = fetched.distinctBy { it.url + it.title }.filter { (it.url + it.title) !in known }
+                val fresh = padPage(
+                    fetched.distinctBy { it.url + it.title }
+                        .filter { (it.url + it.title) !in known },
+                    target
+                )
                 if (fresh.isNotEmpty()) {
                     val firstVisible = gridState.firstVisibleItemIndex
                     val firstOffset = gridState.firstVisibleItemScrollOffset
@@ -1563,6 +1583,10 @@ private fun MiniProgramCard(
     filterPatterns: List<String>,
     replaceRules: List<Pair<String, String>>
 ) {
+    if (item.url.startsWith("spacer:")) {
+        Box(Modifier.fillMaxWidth().aspectRatio(0.75f))
+        return
+    }
     val colors = LocalClintColors.current
     var menuOpen by remember { mutableStateOf(false) }
     Box {
