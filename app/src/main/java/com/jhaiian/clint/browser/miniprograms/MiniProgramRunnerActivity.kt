@@ -421,10 +421,11 @@ internal fun MiniProgramRunnerScreen(
     fun currentRequestContext(): RequestContext {
         val keyword = searchKeyword
         val category = currentCategory()
+        val ruleVersion = ruleSource.hashCode()
         val key = if (keyword != null) {
-            "${program?.id}|search|$keyword"
+            "${program?.id}|$ruleVersion|search|$keyword"
         } else {
-            "${program?.id}|cat|${category?.value.orEmpty()}"
+            "${program?.id}|$ruleVersion|cat|${category?.value.orEmpty()}"
         }
         return RequestContext(
             key = key,
@@ -517,8 +518,10 @@ internal fun MiniProgramRunnerScreen(
                     page = requestPage
                     if (fresh.isEmpty()) endReached = true
                 }
-                MiniProgramListCache.entries[key] =
-                    MiniProgramListCache.Entry(items, page, endReached, firstPage)
+                if (items.isNotEmpty()) {
+                    MiniProgramListCache.entries[key] =
+                        MiniProgramListCache.Entry(items, page, endReached, firstPage)
+                }
                 if (!endReached) prefetchNext(request, page)
             } catch (e: CancellationException) {
                 throw e
@@ -544,7 +547,7 @@ internal fun MiniProgramRunnerScreen(
         val baseRequest = currentRequestContext()
         val request = if (category != null && baseRequest.keyword == null) {
             baseRequest.copy(
-                key = "${program.id}|cat|${category.value}",
+                key = "${program.id}|${ruleSource.hashCode()}|cat|${category.value}",
                 category = category
             )
         } else baseRequest
@@ -561,8 +564,10 @@ internal fun MiniProgramRunnerScreen(
                 firstPage = target
                 endReached = !request.hasPaging || fetched.isEmpty()
                 if (fetched.isEmpty()) error = "这一页没有内容"
-                MiniProgramListCache.entries[request.key] =
-                    MiniProgramListCache.Entry(items, page, endReached, firstPage)
+                if (items.isNotEmpty()) {
+                    MiniProgramListCache.entries[request.key] =
+                        MiniProgramListCache.Entry(items, page, endReached, firstPage)
+                }
                 gridState.scrollToItem(0)
                 if (!endReached) prefetchNext(request, page)
             } catch (e: CancellationException) {
@@ -928,7 +933,13 @@ internal fun MiniProgramRunnerScreen(
                         showAddCategory = false
                     },
                     positiveEnabled = newCategoryName.isNotBlank() &&
-                        newCategoryValue.isNotBlank()
+                        newCategoryValue.isNotBlank() &&
+                        !newCategoryName.contains('&') &&
+                        !newCategoryValue.contains('&') &&
+                        (rule?.categories ?: emptyList()).none {
+                            it.value == newCategoryValue.trim() &&
+                                it.value != editingCategory?.value
+                        }
                 )
             }
         ) {
