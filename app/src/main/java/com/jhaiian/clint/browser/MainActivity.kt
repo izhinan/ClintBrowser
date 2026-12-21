@@ -691,7 +691,6 @@ open class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActi
                     return
                 }
                 if (uiState.miniProgramId != null) {
-                    MiniProgramListCache.clearProgram(uiState.miniProgramId!!)
                     closeMiniProgramTab()
                     return
                 }
