@@ -882,6 +882,7 @@ internal fun MiniProgramRunnerScreen(
             onDismiss = { showJumpPage = false },
             footer = {
                 com.jhaiian.clint.ui.ClintDialogActionFooter(
+                    positiveLabel = stringResource(R.string.mini_programs_jump_page),
                     onCancel = { showJumpPage = false },
                     onPositive = {
                         val target = jumpPageInput.trim().toIntOrNull()
