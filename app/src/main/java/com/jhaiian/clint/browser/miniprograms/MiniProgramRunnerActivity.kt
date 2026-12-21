@@ -1726,12 +1726,12 @@ private fun MiniProgramCard(
 }
 
 private object MiniProgramImages {
-    private const val CACHE_ENTRIES = 96
+    private const val CACHE_ENTRIES = 192
     private const val MAX_BYTES = 4L * 1024 * 1024
     private const val TARGET_PIXELS = 360
 
     private val cache = LruCache<String, ImageBitmap>(CACHE_ENTRIES)
-    private val permits = Semaphore(4)
+    private val permits = Semaphore(8)
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
