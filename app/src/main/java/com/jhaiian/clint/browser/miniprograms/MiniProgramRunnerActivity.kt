@@ -1350,7 +1350,7 @@ internal fun MiniProgramRunnerScreen(
                 )
                 else -> Box(Modifier.fillMaxSize()) {
                     PullToRefreshBox(
-                        isRefreshing = refreshing,
+                        isRefreshing = refreshing || jumping,
                         onRefresh = {
                             if (firstPage == 1) load(reset = true, isRefresh = true)
                         },
@@ -1360,7 +1360,7 @@ internal fun MiniProgramRunnerScreen(
                         indicator = {
                             PullToRefreshDefaults.Indicator(
                                 state = pullState,
-                                isRefreshing = refreshing,
+                                isRefreshing = refreshing || jumping,
                                 modifier = Modifier.align(Alignment.TopCenter),
                                 containerColor = colors.addressBarColor,
                                 color = colors.primary
@@ -1525,15 +1525,7 @@ internal fun MiniProgramRunnerScreen(
                                     },
                                     indication = null
                                 ) { },
-                            contentAlignment = Alignment.TopCenter
-                        ) {
-                            CircularProgressIndicator(
-                                color = colors.primary,
-                                modifier = Modifier
-                                    .padding(top = 12.dp)
-                                    .size(24.dp)
-                            )
-                        }
+                        ) { }
                     }
                     if (loadingPrevious) {
                         CircularProgressIndicator(
