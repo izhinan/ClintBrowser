@@ -18,6 +18,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,6 +51,7 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Subject
@@ -328,7 +331,29 @@ internal fun MiniProgramRunnerScreen(
     var showAddCategory by remember { mutableStateOf(false) }
     var newCategoryName by remember { mutableStateOf("") }
     var newCategoryValue by remember { mutableStateOf("") }
+    val displayPrefs = remember(context) {
+        context.getSharedPreferences(
+            "clint_mini_program_display", android.content.Context.MODE_PRIVATE
+        )
+    }
     var deleteCategoryFor by remember { mutableStateOf<MiniProgramCategory?>(null) }
+    var showTitleRegex by remember { mutableStateOf(false) }
+    var filterPatterns by remember(program?.id) {
+        mutableStateOf(
+            displayPrefs.getString("title_filter_${program?.id}", "")
+                ?.split("\u0001")?.filter { it.isNotEmpty() } ?: emptyList()
+        )
+    }
+    var replaceRules by remember(program?.id) {
+        mutableStateOf(
+            displayPrefs.getString("title_replace_${program?.id}", "")
+                ?.split("\u0001")?.filter { it.isNotEmpty() }
+                ?.map { entry ->
+                    val parts = entry.split("\u0002", limit = 2)
+                    parts[0] to parts.getOrElse(1) { "" }
+                } ?: emptyList()
+        )
+    }
     val orderedCategories = remember(rule, pinnedValues) {
         val all = rule?.categories ?: emptyList()
         val pinned = pinnedValues.mapNotNull { value ->
@@ -344,11 +369,6 @@ internal fun MiniProgramRunnerScreen(
         mutableIntStateOf(if (index >= 0) index else 0)
     }
     var categoryMenuFor by remember { mutableStateOf<MiniProgramCategory?>(null) }
-    val displayPrefs = remember(context) {
-        context.getSharedPreferences(
-            "clint_mini_program_display", android.content.Context.MODE_PRIVATE
-        )
-    }
     var titleMaxLines by remember(program?.id) {
         mutableIntStateOf(
             displayPrefs.getInt("title_max_lines_${program?.id}", 1)
@@ -800,6 +820,133 @@ internal fun MiniProgramRunnerScreen(
         }
     }
 
+    if (showTitleRegex && program != null) {
+        var draftFilters by remember(program.id) {
+            mutableStateOf(filterPatterns.ifEmpty { listOf("") })
+        }
+        var draftReplaces by remember(program.id) {
+            mutableStateOf(replaceRules.ifEmpty { listOf("" to "") })
+        }
+        com.jhaiian.clint.ui.ClintDialog(
+            title = stringResource(R.string.mini_programs_title_regex),
+            onDismiss = { showTitleRegex = false },
+            footer = {
+                com.jhaiian.clint.ui.ClintDialogActionFooter(
+                    onCancel = { showTitleRegex = false },
+                    positiveLabel = stringResource(R.string.mini_programs_save),
+                    onPositive = {
+                        filterPatterns = draftFilters.filter { it.isNotBlank() }
+                        replaceRules = draftReplaces.filter { it.first.isNotBlank() }
+                        displayPrefs.edit()
+                            .putString(
+                                "title_filter_${program.id}",
+                                filterPatterns.joinToString("\u0001")
+                            )
+                            .putString(
+                                "title_replace_${program.id}",
+                                replaceRules.joinToString("\u0001") {
+                                    it.first + "\u0002" + it.second
+                                }
+                            )
+                            .apply()
+                        showTitleRegex = false
+                    }
+                )
+            }
+        ) {
+            Column(
+                Modifier.padding(horizontal = 16.dp)
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.mini_programs_regex_filter),
+                        color = colors.onSurface,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = { draftFilters = draftFilters + "" }) {
+                        Icon(Icons.Filled.Add, contentDescription = null, tint = colors.primary)
+                    }
+                }
+                draftFilters.forEachIndexed { index, pattern ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        com.jhaiian.clint.ui.ClintOutlinedTextField(
+                            value = pattern,
+                            onValueChange = { value ->
+                                draftFilters = draftFilters.toMutableList()
+                                    .also { it[index] = value }
+                            },
+                            modifier = Modifier.weight(1f).padding(vertical = 4.dp),
+                            label = {
+                                Text(stringResource(R.string.mini_programs_regex_pattern))
+                            },
+                            singleLine = true
+                        )
+                        IconButton(onClick = {
+                            draftFilters = draftFilters
+                                .filterIndexed { i, _ -> i != index }
+                                .ifEmpty { listOf("") }
+                        }) {
+                            Icon(Icons.Filled.Delete, contentDescription = null, tint = colors.iconTint)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.mini_programs_regex_replace),
+                        color = colors.onSurface,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = { draftReplaces = draftReplaces + ("" to "") }) {
+                        Icon(Icons.Filled.Add, contentDescription = null, tint = colors.primary)
+                    }
+                }
+                draftReplaces.forEachIndexed { index, rule ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        com.jhaiian.clint.ui.ClintOutlinedTextField(
+                            value = rule.first,
+                            onValueChange = { value ->
+                                draftReplaces = draftReplaces.toMutableList()
+                                    .also { it[index] = value to rule.second }
+                            },
+                            modifier = Modifier.weight(1f).padding(vertical = 4.dp),
+                            label = {
+                                Text(stringResource(R.string.mini_programs_regex_pattern))
+                            },
+                            singleLine = true
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        com.jhaiian.clint.ui.ClintOutlinedTextField(
+                            value = rule.second,
+                            onValueChange = { value ->
+                                draftReplaces = draftReplaces.toMutableList()
+                                    .also { it[index] = rule.first to value }
+                            },
+                            modifier = Modifier.weight(1f).padding(vertical = 4.dp),
+                            label = {
+                                Text(stringResource(R.string.mini_programs_regex_replacement))
+                            },
+                            singleLine = true
+                        )
+                        IconButton(onClick = {
+                            draftReplaces = draftReplaces
+                                .filterIndexed { i, _ -> i != index }
+                                .ifEmpty { listOf("" to "") }
+                        }) {
+                            Icon(Icons.Filled.Delete, contentDescription = null, tint = colors.iconTint)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     BackHandler(enabled = searchMode) { closeSearch() }
 
     Surface(color = colors.background, modifier = Modifier.fillMaxSize()) {
@@ -864,19 +1011,48 @@ internal fun MiniProgramRunnerScreen(
                             expanded = menuOpen,
                             onDismissRequest = { menuOpen = false }
                         ) {
-                            ListMenuItem(
-                                Icons.Filled.Title,
-                                stringResource(R.string.mini_programs_title_two_lines),
-                                checked = titleMaxLines == 2
-                            ) {
-                                titleMaxLines = if (titleMaxLines == 2) 1 else 2
-                                displayPrefs.edit()
-                                    .putInt(
-                                        "title_max_lines_${program?.id}",
-                                        titleMaxLines
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .combinedClickable(
+                                        onClick = {
+                                            titleMaxLines = if (titleMaxLines == 2) 1 else 2
+                                            displayPrefs.edit()
+                                                .putInt(
+                                                    "title_max_lines_${program?.id}",
+                                                    titleMaxLines
+                                                )
+                                                .apply()
+                                            menuOpen = false
+                                        },
+                                        onLongClick = {
+                                            menuOpen = false
+                                            showTitleRegex = true
+                                        }
                                     )
-                                    .apply()
-                                menuOpen = false
+                                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Filled.Title,
+                                    contentDescription = null,
+                                    tint = colors.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Text(
+                                    stringResource(R.string.mini_programs_title_two_lines),
+                                    color = colors.popupText,
+                                    fontSize = 14.sp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (titleMaxLines == 2) {
+                                    Icon(
+                                        Icons.Filled.Check,
+                                        contentDescription = null,
+                                        tint = colors.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                             ListMenuItem(
                                 Icons.Filled.Subject,
@@ -1069,7 +1245,9 @@ internal fun MiniProgramRunnerScreen(
                                     onCopyLink = { copyItemLink(item) },
                                     onShare = { shareItem(item) },
                                     titleMaxLines = titleMaxLines,
-                                    showDesc = showDesc
+                                    showDesc = showDesc,
+                                    filterPatterns = filterPatterns,
+                                    replaceRules = replaceRules
                                 )
                             }
                             if (loading && items.isNotEmpty()) {
@@ -1154,7 +1332,9 @@ private fun MiniProgramCard(
     onCopyLink: () -> Unit,
     onShare: () -> Unit,
     titleMaxLines: Int,
-    showDesc: Boolean
+    showDesc: Boolean,
+    filterPatterns: List<String>,
+    replaceRules: List<Pair<String, String>>
 ) {
     val colors = LocalClintColors.current
     var menuOpen by remember { mutableStateOf(false) }
@@ -1194,7 +1374,20 @@ private fun MiniProgramCard(
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            text = item.title,
+            text = remember(item.title, filterPatterns, replaceRules) {
+                var result = item.title
+                filterPatterns.forEach { pattern ->
+                    result = runCatching {
+                        result.replace(Regex(pattern), "")
+                    }.getOrDefault(result)
+                }
+                replaceRules.forEach { (pattern, replacement) ->
+                    result = runCatching {
+                        result.replace(Regex(pattern), replacement)
+                    }.getOrDefault(result)
+                }
+                result.trim()
+            },
             color = colors.onSurface,
             fontSize = 13.sp,
             lineHeight = 16.sp,
