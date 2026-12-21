@@ -33,6 +33,7 @@ internal object MiniProgramCacheManager {
     private val prefetchInFlight = mutableSetOf<String>()
     private val uiStates = mutableMapOf<String, UiState>()
     private val pendingDefaultReset = mutableSetOf<String>()
+    private val exitedPrograms = mutableSetOf<String>()
 
     // ---- list cache ----
 
@@ -77,6 +78,7 @@ internal object MiniProgramCacheManager {
     /** Exited the program: next open starts at the default category. */
     fun onProgramExited(programId: String) {
         uiStates.remove(programId)
+        exitedPrograms.add(programId)
     }
 
     /** Program deleted or rule replaced: drop everything for it. */
@@ -95,6 +97,7 @@ internal object MiniProgramCacheManager {
      * default (or first) category. Consumes a pending default reset.
      */
     fun restoreUiState(programId: String): UiState? {
+        exitedPrograms.remove(programId)
         if (programId in pendingDefaultReset) {
             pendingDefaultReset.remove(programId)
             return null
@@ -106,6 +109,7 @@ internal object MiniProgramCacheManager {
         // While a default reset is pending, ordinary scrolling must not
         // recreate the position record that would override the default.
         if (programId in pendingDefaultReset) return
+        if (programId in exitedPrograms) return
         uiStates[programId] = state
     }
 }
