@@ -303,7 +303,7 @@ internal fun MiniProgramRunnerScreen(
     }
     var showDesc by remember(program?.id) {
         mutableStateOf(
-            displayPrefs.getBoolean("show_desc_${program?.id}", true)
+            displayPrefs.getBoolean("show_desc_${program?.id}", false)
         )
     }
     var items by remember { mutableStateOf<List<MiniProgramItem>>(emptyList()) }
