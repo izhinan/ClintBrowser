@@ -52,6 +52,7 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Add
@@ -331,6 +332,7 @@ internal fun MiniProgramRunnerScreen(
         )
     }
     var showAddCategory by remember { mutableStateOf(false) }
+    var editingCategory by remember { mutableStateOf<MiniProgramCategory?>(null) }
     var newCategoryName by remember { mutableStateOf("") }
     var newCategoryValue by remember { mutableStateOf("") }
     val displayPrefs = remember(context) {
@@ -708,6 +710,17 @@ internal fun MiniProgramRunnerScreen(
                 if (newIndex >= 0) selectedCategory = newIndex
             }
             ListMenuItem(
+                Icons.Filled.Edit,
+                stringResource(R.string.mini_programs_category_edit),
+                checked = false
+            ) {
+                categoryMenuFor = null
+                editingCategory = menuCategory
+                newCategoryName = menuCategory.name
+                newCategoryValue = menuCategory.value
+                showAddCategory = true
+            }
+            ListMenuItem(
                 Icons.Filled.Link,
                 stringResource(R.string.downloads_sheet_copy_link),
                 checked = false
@@ -741,18 +754,31 @@ internal fun MiniProgramRunnerScreen(
 
     if (showAddCategory && program != null) {
         com.jhaiian.clint.ui.ClintDialog(
-            title = stringResource(R.string.mini_programs_category_add),
-            onDismiss = { showAddCategory = false },
+            title = stringResource(
+                if (editingCategory != null) R.string.mini_programs_category_edit
+                else R.string.mini_programs_category_add
+            ),
+            onDismiss = { showAddCategory = false; editingCategory = null },
             footer = {
                 com.jhaiian.clint.ui.ClintDialogActionFooter(
-                    onCancel = { showAddCategory = false },
+                    onCancel = { showAddCategory = false; editingCategory = null },
                     positiveLabel = stringResource(R.string.mini_programs_save),
                     onPositive = {
                         val category = MiniProgramCategory(
                             newCategoryName.trim(),
                             newCategoryValue.trim()
                         )
-                        saveCategories((rule?.categories ?: emptyList()) + category)
+                        val editing = editingCategory
+                        if (editing != null) {
+                            saveCategories(
+                                (rule?.categories ?: emptyList()).map {
+                                    if (it.value == editing.value) category else it
+                                }
+                            )
+                        } else {
+                            saveCategories((rule?.categories ?: emptyList()) + category)
+                        }
+                        editingCategory = null
                         showAddCategory = false
                     },
                     positiveEnabled = newCategoryName.isNotBlank() &&

@@ -2352,6 +2352,7 @@
     <string name="mini_programs_title_two_lines">双行标题</string>
     <string name="mini_programs_show_desc">显示简介</string>
     <string name="mini_programs_category_add">添加分类</string>
+    <string name="mini_programs_category_edit">编辑分类</string>
     <string name="mini_programs_category_name">分类名称</string>
     <string name="mini_programs_category_value">分类值</string>
     <string name="mini_programs_category_delete">删除分类</string>
