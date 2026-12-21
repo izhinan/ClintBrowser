@@ -104,6 +104,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -262,6 +263,7 @@ internal fun MiniProgramRunnerScreen(
 ) {
     val colors = LocalClintColors.current
     val context = LocalContext.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
     val savedUiState = remember(program?.id) {
         program?.let { MiniProgramCacheManager.restoreUiState(it.id) }
@@ -939,6 +941,7 @@ internal fun MiniProgramRunnerScreen(
                     onPositive = {
                         val target = jumpPageInput.trim().toIntOrNull()
                         showJumpPage = false
+                        keyboardController?.hide()
                         if (target != null && target >= 1) {
                             val targetCategory = jumpCategory
                             if (targetCategory != null) {
