@@ -887,6 +887,13 @@ internal fun MiniProgramRunnerScreen(
                     // Next open should start at the new default category.
                     MiniProgramListCache.pendingDefaultReset.add(program.id)
                     MiniProgramListCache.uiStates.remove(program.id)
+                    val index = orderedCategories.indexOfFirst {
+                        it.value == menuCategory.value
+                    }
+                    if (index >= 0 && index != selectedCategory) {
+                        selectedCategory = index
+                        load(reset = true)
+                    }
                 }
                 Toast.makeText(
                     context,
