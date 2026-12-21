@@ -8,11 +8,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.SwapVert
 
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForLongPressOrCancellation
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuItem
@@ -93,36 +88,10 @@ fun SelectionOptionsMenu(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ListMenuItem(
-    icon: ImageVector,
-    label: String,
-    checked: Boolean,
-    onLongClick: (() -> Unit)? = null,
-    onClick: () -> Unit
-) {
+fun ListMenuItem(icon: ImageVector, label: String, checked: Boolean, onClick: () -> Unit) {
     val colors = LocalClintColors.current
     DropdownMenuItem(
-        modifier = if (onLongClick != null) {
-            Modifier.pointerInput(onLongClick) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val down = awaitFirstDown(
-                            requireUnconsumed = false,
-                            pass = PointerEventPass.Initial
-                        )
-                        val longPress = waitForLongPressOrCancellation(down.id)
-                        if (longPress != null) {
-                            longPress.consume()
-                            onLongClick()
-                        }
-                    }
-                }
-            }
-        } else {
-            Modifier
-        },
         text = { Text(label, color = colors.popupText, fontSize = 14.sp) },
         leadingIcon = {
             Icon(

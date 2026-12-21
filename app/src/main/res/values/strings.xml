@@ -2359,7 +2359,7 @@
     <string name="mini_programs_category_value">分类值</string>
     <string name="mini_programs_category_delete">删除分类</string>
     <string name="mini_programs_category_delete_confirm">确定删除分类“%1$s”吗？</string>
-    <string name="mini_programs_title_regex">标题正则</string>
+    <string name="mini_programs_title_regex">清洗标题</string>
     <string name="mini_programs_regex_filter">正则过滤</string>
     <string name="mini_programs_regex_replace">正则替换</string>
     <string name="mini_programs_regex_pattern">匹配正则</string>

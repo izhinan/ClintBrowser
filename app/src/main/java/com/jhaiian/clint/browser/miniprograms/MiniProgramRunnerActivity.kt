@@ -1270,11 +1270,7 @@ internal fun MiniProgramRunnerScreen(
                             ListMenuItem(
                                 Icons.Filled.Title,
                                 stringResource(R.string.mini_programs_title_two_lines),
-                                checked = titleMaxLines == 2,
-                                onLongClick = {
-                                    menuOpen = false
-                                    showTitleRegex = true
-                                }
+                                checked = titleMaxLines == 2
                             ) {
                                 titleMaxLines = if (titleMaxLines == 2) 1 else 2
                                 displayPrefs.edit()
