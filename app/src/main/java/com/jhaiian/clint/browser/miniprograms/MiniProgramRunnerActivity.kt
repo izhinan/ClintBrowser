@@ -1213,7 +1213,12 @@ internal fun MiniProgramRunnerScreen(
                     Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = onExit) {
+                    IconButton(onClick = {
+                        program?.let {
+                            MiniProgramCacheManager.onProgramExited(it.id)
+                        }
+                        onExit()
+                    }) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.back),

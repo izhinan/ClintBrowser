@@ -690,6 +690,9 @@ open class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActi
                     return
                 }
                 if (uiState.miniProgramId != null) {
+                    com.jhaiian.clint.browser.miniprograms
+                        .MiniProgramCacheManager
+                        .onProgramExited(uiState.miniProgramId!!)
                     closeMiniProgramTab()
                     return
                 }

@@ -74,6 +74,11 @@ internal object MiniProgramCacheManager {
         uiStates.remove(programId)
     }
 
+    /** Exited the program: next open starts at the default category. */
+    fun onProgramExited(programId: String) {
+        uiStates.remove(programId)
+    }
+
     /** Program deleted or rule replaced: drop everything for it. */
     fun clearProgram(programId: String) {
         uiStates.remove(programId)
