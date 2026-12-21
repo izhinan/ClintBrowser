@@ -713,6 +713,16 @@ internal fun MiniProgramRunnerScreen(
         }
     }
 
+    LaunchedEffect(gridState, items.size, endReached, loading) {
+        snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+            .collect { lastVisible ->
+                val total = gridState.layoutInfo.totalItemsCount
+                if (!loading && !endReached && items.isNotEmpty() && lastVisible >= total - 7) {
+                    load(reset = false)
+                }
+            }
+    }
+
     fun articleUrl(item: MiniProgramItem): String? {
         // 海阔 jump schemes that simply mean "open this page in the browser".
         var url = item.url.trim()
