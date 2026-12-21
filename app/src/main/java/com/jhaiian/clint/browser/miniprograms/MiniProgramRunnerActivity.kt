@@ -193,6 +193,10 @@ internal object MiniProgramCategoryPrefs {
         prefs(context).edit().putString("default_$programId", value).apply()
     }
 
+    fun clearDefault(context: android.content.Context, programId: String) {
+        prefs(context).edit().remove("default_$programId").apply()
+    }
+
     fun pinnedValues(context: android.content.Context, programId: String): List<String> =
         prefs(context).getString("pinned_$programId", "")
             ?.split("\u0001")?.filter { it.isNotEmpty() } ?: emptyList()
@@ -545,17 +549,28 @@ internal fun MiniProgramRunnerScreen(
             expanded = true,
             onDismissRequest = { categoryMenuFor = null }
         ) {
+            val isDefault = MiniProgramCategoryPrefs
+                .defaultValue(context, program.id) == menuCategory.value
             ListMenuItem(
                 Icons.Filled.Star,
-                stringResource(R.string.mini_programs_category_set_default),
-                checked = MiniProgramCategoryPrefs
-                    .defaultValue(context, program.id) == menuCategory.value
+                stringResource(
+                    if (isDefault) R.string.mini_programs_category_clear_default
+                    else R.string.mini_programs_category_set_default
+                ),
+                checked = isDefault
             ) {
                 categoryMenuFor = null
-                MiniProgramCategoryPrefs.setDefault(context, program.id, menuCategory.value)
+                if (isDefault) {
+                    MiniProgramCategoryPrefs.clearDefault(context, program.id)
+                } else {
+                    MiniProgramCategoryPrefs.setDefault(
+                        context, program.id, menuCategory.value
+                    )
+                }
                 Toast.makeText(
                     context,
-                    R.string.mini_programs_category_set_default,
+                    if (isDefault) R.string.mini_programs_category_clear_default
+                    else R.string.mini_programs_category_set_default,
                     Toast.LENGTH_SHORT
                 ).show()
             }
