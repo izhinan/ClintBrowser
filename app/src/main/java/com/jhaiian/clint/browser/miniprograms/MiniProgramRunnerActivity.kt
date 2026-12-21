@@ -1166,48 +1166,20 @@ internal fun MiniProgramRunnerScreen(
                             expanded = menuOpen,
                             onDismissRequest = { menuOpen = false }
                         ) {
-                            Row(
-                                Modifier.fillMaxWidth()
-                                    .combinedClickable(
-                                        onClick = {
-                                            titleMaxLines = if (titleMaxLines == 2) 1 else 2
-                                            displayPrefs.edit()
-                                                .putInt(
-                                                    "title_max_lines_${program?.id}",
-                                                    titleMaxLines
-                                                )
-                                                .apply()
-                                            menuOpen = false
-                                        },
-                                        onLongClick = {
-                                            menuOpen = false
-                                            showTitleRegex = true
-                                        }
-                                    )
-                                    .height(48.dp).padding(horizontal = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    Icons.Filled.Title,
-                                    contentDescription = null,
-                                    tint = colors.primary,
-                                    modifier = Modifier.size(20.dp).alpha(0.85f)
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Text(
-                                    stringResource(R.string.mini_programs_title_two_lines),
-                                    color = colors.popupText,
-                                    fontSize = 14.sp,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                if (titleMaxLines == 2) {
-                                    Icon(
-                                        Icons.Filled.Check,
-                                        contentDescription = null,
-                                        tint = colors.primary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                            ListMenuItem(
+                                Icons.Filled.Title,
+                                stringResource(R.string.mini_programs_title_two_lines),
+                                checked = titleMaxLines == 2,
+                                onLongClick = {
+                                    menuOpen = false
+                                    showTitleRegex = true
                                 }
+                            ) {
+                                titleMaxLines = if (titleMaxLines == 2) 1 else 2
+                                displayPrefs.edit()
+                                    .putInt("title_max_lines_${program?.id}", titleMaxLines)
+                                    .apply()
+                                menuOpen = false
                             }
                             ListMenuItem(
                                 Icons.Filled.Subject,
