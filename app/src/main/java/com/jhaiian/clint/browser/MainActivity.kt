@@ -1,5 +1,4 @@
 package com.jhaiian.clint.browser
-import com.jhaiian.clint.browser.miniprograms.MiniProgramListCache
 import com.jhaiian.clint.browser.network.NetworkSwitchMonitor
 import com.jhaiian.clint.settings.datasaver.DataSaverMode
 import com.jhaiian.clint.browser.delegates.*
