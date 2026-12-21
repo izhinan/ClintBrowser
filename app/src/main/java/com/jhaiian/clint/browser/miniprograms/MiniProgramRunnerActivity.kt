@@ -536,8 +536,10 @@ internal fun MiniProgramRunnerScreen(
         }
     }
 
-    val menuCategory = categoryMenuFor
-    if (menuCategory != null && program != null && rule != null) {
+    @Composable
+    fun CategoryLongPressMenu(menuCategory: MiniProgramCategory) {
+        if (categoryMenuFor?.value != menuCategory.value) return
+        if (program == null || rule == null) return
         val isPinned = pinnedValues.contains(menuCategory.value)
         ClintDropdownMenu(
             expanded = true,
@@ -745,6 +747,7 @@ internal fun MiniProgramRunnerScreen(
                                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                                             ) {
                                                 orderedCategories.forEachIndexed { index, category ->
+                                                    Box {
                                                     FilterChipPill(
                                                         label = category.name,
                                                         count = null,
@@ -758,6 +761,8 @@ internal fun MiniProgramRunnerScreen(
                                                             }
                                                         }
                                                     )
+                                                    CategoryLongPressMenu(category)
+                                                    }
                                                 }
                                             }
                                             Row(
@@ -782,6 +787,7 @@ internal fun MiniProgramRunnerScreen(
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                                             ) {
                                                 items(orderedCategories.size) { index ->
+                                                    Box {
                                                     FilterChipPill(
                                                         label = orderedCategories[index].name,
                                                         count = null,
@@ -797,6 +803,8 @@ internal fun MiniProgramRunnerScreen(
                                                             }
                                                         }
                                                     )
+                                                    CategoryLongPressMenu(orderedCategories[index])
+                                                    }
                                                 }
                                             }
                                             Spacer(Modifier.size(8.dp))
