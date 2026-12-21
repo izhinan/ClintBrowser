@@ -81,6 +81,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -630,6 +631,10 @@ internal fun MiniProgramRunnerScreen(
                     val firstOffset = gridState.firstVisibleItemScrollOffset
                     items = fresh + items
                     firstPage = target
+                    // Wait for the grid to lay out the prepended page,
+                    // otherwise the anchor index is clamped to the top.
+                    withFrameNanos { }
+                    withFrameNanos { }
                     gridState.scrollToItem(firstVisible + fresh.size, firstOffset)
                     MiniProgramCacheManager.putList(
                         request.key,
