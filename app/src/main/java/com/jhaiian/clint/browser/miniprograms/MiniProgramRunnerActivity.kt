@@ -1522,11 +1522,13 @@ internal fun MiniProgramRunnerScreen(
                                     },
                                     indication = null
                                 ) { },
-                            contentAlignment = Alignment.Center
+                            contentAlignment = Alignment.TopCenter
                         ) {
                             CircularProgressIndicator(
                                 color = colors.primary,
-                                modifier = Modifier.size(32.dp)
+                                modifier = Modifier
+                                    .padding(top = 12.dp)
+                                    .size(24.dp)
                             )
                         }
                     }
