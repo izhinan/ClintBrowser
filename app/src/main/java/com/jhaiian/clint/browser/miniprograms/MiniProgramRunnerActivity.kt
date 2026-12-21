@@ -302,6 +302,7 @@ internal fun MiniProgramRunnerScreen(
     )
     var showBackToTop by remember { mutableStateOf(false) }
     val density = LocalDensity.current
+    var loadPreviousRef: (() -> Unit)? = null
     val backToTopScrollConnection = remember(density) {
         object : NestedScrollConnection {
             private var accumulated = 0f
@@ -313,6 +314,9 @@ internal fun MiniProgramRunnerScreen(
                 source: NestedScrollSource
             ): Offset {
                 val delta = available.y
+                if (delta > 0 && gridState.firstVisibleItemIndex <= 2) {
+                    loadPreviousRef?.invoke()
+                }
                 if (delta != 0f) {
                     if ((delta > 0) != (accumulated > 0)) accumulated = 0f
                     accumulated += delta
@@ -649,6 +653,8 @@ internal fun MiniProgramRunnerScreen(
         }
     }
 
+    loadPreviousRef = { loadPrevious() }
+
     LaunchedEffect(rule) {
         if (rule != null) load(reset = true)
     }
@@ -684,31 +690,6 @@ internal fun MiniProgramRunnerScreen(
                     searchKeyword = searchKeyword
                 )
         }
-    }
-
-    // Load the previous page when the user scrolls back to the top after
-    // having scrolled down (armed only after leaving the top, so jumping
-    // to a page does not immediately pull the previous one).
-    LaunchedEffect(gridState, firstPage, loading) {
-        var armed = false
-        snapshotFlow { gridState.firstVisibleItemIndex }.collect { firstVisible ->
-            if (firstVisible > 6) armed = true
-            if (armed && firstVisible <= 2 && firstPage > 1 && !loading) {
-                armed = false
-                loadPrevious()
-            }
-        }
-    }
-
-
-    LaunchedEffect(gridState, items.size, endReached, loading) {
-        snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
-            .collect { lastVisible ->
-                val total = gridState.layoutInfo.totalItemsCount
-                if (!loading && !endReached && items.isNotEmpty() && lastVisible >= total - 7) {
-                    load(reset = false)
-                }
-            }
     }
 
     fun articleUrl(item: MiniProgramItem): String? {
