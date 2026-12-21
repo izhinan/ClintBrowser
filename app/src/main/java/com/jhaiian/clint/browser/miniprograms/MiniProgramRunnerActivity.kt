@@ -197,6 +197,8 @@ internal object MiniProgramListCache {
     )
 
     val uiStates = mutableMapOf<String, UiState>()
+    val pendingDefaultReset = mutableSetOf<String>()
+    val prefetchInFlight = mutableSetOf<String>()
 }
 
 internal const val MINI_PROGRAM_TAB_PATH = "/clint/mini-program/"
@@ -296,7 +298,14 @@ internal fun MiniProgramRunnerScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val savedUiState = remember(program?.id) {
-        program?.let { MiniProgramListCache.uiStates[it.id] }
+        program?.let {
+            if (it.id in MiniProgramListCache.pendingDefaultReset) {
+                MiniProgramListCache.pendingDefaultReset.remove(it.id)
+                null
+            } else {
+                MiniProgramListCache.uiStates[it.id]
+            }
+        }
     }
     val gridState = rememberLazyGridState(
         initialFirstVisibleItemIndex = savedUiState?.scrollIndex ?: 0,
@@ -502,12 +511,17 @@ internal fun MiniProgramRunnerScreen(
         if (!request.hasPaging || program == null || targetPage < 1) return
         val pendingKey = "${request.key}|$targetPage"
         if (pendingKey in MiniProgramListCache.prefetched) return
+        if (!MiniProgramListCache.prefetchInFlight.add(pendingKey)) return
         val requestGeneration = generation
         scope.launch {
-            runCatching { fetchPage(request, targetPage) }.onSuccess { fetched ->
-                if (requestGeneration == generation) {
-                    MiniProgramListCache.prefetched[pendingKey] = fetched
+            try {
+                runCatching { fetchPage(request, targetPage) }.onSuccess { fetched ->
+                    if (requestGeneration == generation) {
+                        MiniProgramListCache.prefetched[pendingKey] = fetched
+                    }
                 }
+            } finally {
+                MiniProgramListCache.prefetchInFlight.remove(pendingKey)
             }
         }
     }
@@ -540,6 +554,11 @@ internal fun MiniProgramRunnerScreen(
                 refreshing = false
                 prefetchAround(request)
                 return
+            }
+        }
+        if (isRefresh) {
+            MiniProgramListCache.prefetched.keys.removeAll {
+                it.startsWith("$key|")
             }
         }
         val requestGeneration = ++generation
@@ -613,7 +632,6 @@ internal fun MiniProgramRunnerScreen(
         val requestGeneration = ++generation
         loading = true
         error = null
-        items = emptyList()
         scope.launch {
             try {
                 val fetched = fetchPage(request, target)
@@ -709,6 +727,9 @@ internal fun MiniProgramRunnerScreen(
             gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset
         }.collect { (index, offset) ->
             if (!scrollRestored && savedUiState != null) {
+                return@collect
+            }
+            if (current.id in MiniProgramListCache.pendingDefaultReset) {
                 return@collect
             }
             MiniProgramListCache.uiStates[current.id] =
@@ -864,6 +885,7 @@ internal fun MiniProgramRunnerScreen(
                         context, program.id, menuCategory.value
                     )
                     // Next open should start at the new default category.
+                    MiniProgramListCache.pendingDefaultReset.add(program.id)
                     MiniProgramListCache.uiStates.remove(program.id)
                 }
                 Toast.makeText(
@@ -912,7 +934,7 @@ internal fun MiniProgramRunnerScreen(
                 newCategoryValue = menuCategory.value
                 showAddCategory = true
             }
-            ListMenuItem(
+            if (rule.hasPaging) ListMenuItem(
                 Icons.Filled.Numbers,
                 stringResource(R.string.mini_programs_jump_page),
                 checked = false
