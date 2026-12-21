@@ -396,6 +396,7 @@ internal fun MiniProgramRunnerScreen(
     var page by remember { mutableIntStateOf(1) }
     var firstPage by remember { mutableIntStateOf(1) }
     var loadingPrevious by remember { mutableStateOf(false) }
+    var jumping by remember { mutableStateOf(false) }
     var showJumpPage by remember { mutableStateOf(false) }
     var jumpPageInput by remember { mutableStateOf("") }
     var jumpCategory by remember { mutableStateOf<MiniProgramCategory?>(null) }
@@ -582,6 +583,7 @@ internal fun MiniProgramRunnerScreen(
         } else baseRequest
         val requestGeneration = ++generation
         loading = true
+        jumping = true
         error = null
         scope.launch {
             try {
@@ -602,7 +604,10 @@ internal fun MiniProgramRunnerScreen(
                     error = e.message ?: "加载失败"
                 }
             } finally {
-                if (requestGeneration == generation) loading = false
+                if (requestGeneration == generation) {
+                    loading = false
+                    jumping = false
+                }
             }
         }
     }
@@ -1504,6 +1509,24 @@ internal fun MiniProgramRunnerScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+                    if (jumping) {
+                        Box(
+                            Modifier
+                                .matchParentSize()
+                                .clickable(
+                                    interactionSource = remember {
+                                        MutableInteractionSource()
+                                    },
+                                    indication = null
+                                ) { },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(
+                                color = colors.primary,
+                                modifier = Modifier.size(32.dp)
+                            )
                         }
                     }
                     if (loadingPrevious) {
