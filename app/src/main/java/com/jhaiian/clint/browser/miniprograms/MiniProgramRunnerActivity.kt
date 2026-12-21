@@ -1726,7 +1726,7 @@ private fun MiniProgramCard(
 }
 
 private object MiniProgramImages {
-    private const val CACHE_ENTRIES = 192
+    private const val CACHE_ENTRIES = 120
     private const val MAX_BYTES = 4L * 1024 * 1024
     private const val TARGET_PIXELS = 360
 
