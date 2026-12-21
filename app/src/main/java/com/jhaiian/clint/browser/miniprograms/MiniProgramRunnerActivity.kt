@@ -49,6 +49,8 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Subject
 import androidx.compose.material.icons.filled.Title
 import androidx.compose.material.icons.filled.PushPin
@@ -204,6 +206,51 @@ internal object MiniProgramCategoryPrefs {
         prefs(context).getString("pinned_$programId", "")
             ?.split("\u0001")?.filter { it.isNotEmpty() } ?: emptyList()
 
+    fun customCategories(
+        context: android.content.Context,
+        programId: String
+    ): List<MiniProgramCategory> {
+        val raw = prefs(context).getString("custom_$programId", "") ?: ""
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val array = org.json.JSONArray(raw)
+            List(array.length()) { i ->
+                val obj = array.getJSONObject(i)
+                MiniProgramCategory(obj.getString("name"), obj.getString("value"))
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun setCustomCategories(
+        context: android.content.Context,
+        programId: String,
+        categories: List<MiniProgramCategory>
+    ) {
+        val array = org.json.JSONArray()
+        categories.forEach { category ->
+            array.put(
+                org.json.JSONObject()
+                    .put("name", category.name)
+                    .put("value", category.value)
+            )
+        }
+        prefs(context).edit().putString("custom_$programId", array.toString()).apply()
+    }
+
+    fun hiddenValues(context: android.content.Context, programId: String): List<String> =
+        prefs(context).getString("hidden_$programId", "")
+            ?.split("\u0001")?.filter { it.isNotEmpty() } ?: emptyList()
+
+    fun setHiddenValues(
+        context: android.content.Context,
+        programId: String,
+        values: List<String>
+    ) {
+        prefs(context).edit()
+            .putString("hidden_$programId", values.joinToString("\u0001"))
+            .apply()
+    }
+
     fun setPinned(context: android.content.Context, programId: String, values: List<String>) {
         prefs(context).edit()
             .putString("pinned_$programId", values.joinToString("\u0001"))
@@ -276,8 +323,25 @@ internal fun MiniProgramRunnerScreen(
                 ?: emptyList()
         )
     }
-    val orderedCategories = remember(rule, pinnedValues) {
-        val all = rule?.categories ?: emptyList()
+    var customCategories by remember(program?.id) {
+        mutableStateOf(
+            program?.let { MiniProgramCategoryPrefs.customCategories(context, it.id) }
+                ?: emptyList()
+        )
+    }
+    var hiddenValues by remember(program?.id) {
+        mutableStateOf(
+            program?.let { MiniProgramCategoryPrefs.hiddenValues(context, it.id) }
+                ?: emptyList()
+        )
+    }
+    var showAddCategory by remember { mutableStateOf(false) }
+    var newCategoryName by remember { mutableStateOf("") }
+    var newCategoryValue by remember { mutableStateOf("") }
+    var deleteCategoryFor by remember { mutableStateOf<MiniProgramCategory?>(null) }
+    val orderedCategories = remember(rule, pinnedValues, customCategories, hiddenValues) {
+        val all = ((rule?.categories ?: emptyList()) + customCategories)
+            .filter { it.value !in hiddenValues }
         val pinned = pinnedValues.mapNotNull { value ->
             all.firstOrNull { it.value == value }
         }
@@ -609,7 +673,8 @@ internal fun MiniProgramRunnerScreen(
                 }
                 MiniProgramCategoryPrefs.setPinned(context, program.id, pinnedValues)
                 val newOrder = run {
-                    val all = rule.categories
+                    val all = (rule.categories + customCategories)
+                        .filter { it.value !in hiddenValues }
                     val pinned = pinnedValues.mapNotNull { value ->
                         all.firstOrNull { it.value == value }
                     }
@@ -641,6 +706,108 @@ internal fun MiniProgramRunnerScreen(
                     Toast.LENGTH_SHORT
                 ).show()
             }
+            ListMenuItem(
+                Icons.Filled.Delete,
+                stringResource(R.string.mini_programs_category_delete),
+                checked = false
+            ) {
+                categoryMenuFor = null
+                deleteCategoryFor = menuCategory
+            }
+        }
+    }
+
+    if (showAddCategory && program != null) {
+        com.jhaiian.clint.ui.ClintDialog(
+            title = stringResource(R.string.mini_programs_category_add),
+            onDismiss = { showAddCategory = false },
+            footer = {
+                com.jhaiian.clint.ui.ClintDialogActionFooter(
+                    onCancel = { showAddCategory = false },
+                    positiveLabel = stringResource(R.string.mini_programs_save),
+                    onPositive = {
+                        val category = MiniProgramCategory(
+                            newCategoryName.trim(),
+                            newCategoryValue.trim()
+                        )
+                        customCategories = customCategories + category
+                        MiniProgramCategoryPrefs.setCustomCategories(
+                            context, program.id, customCategories
+                        )
+                        showAddCategory = false
+                    },
+                    positiveEnabled = newCategoryName.isNotBlank() &&
+                        newCategoryValue.isNotBlank()
+                )
+            }
+        ) {
+            com.jhaiian.clint.ui.ClintOutlinedTextField(
+                value = newCategoryName,
+                onValueChange = { newCategoryName = it },
+                modifier = Modifier.fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                label = { Text(stringResource(R.string.mini_programs_category_name)) },
+                singleLine = true
+            )
+            com.jhaiian.clint.ui.ClintOutlinedTextField(
+                value = newCategoryValue,
+                onValueChange = { newCategoryValue = it },
+                modifier = Modifier.fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                label = { Text(stringResource(R.string.mini_programs_category_value)) },
+                singleLine = true
+            )
+        }
+    }
+
+    val deletingCategory = deleteCategoryFor
+    if (deletingCategory != null && program != null) {
+        com.jhaiian.clint.ui.ClintDialog(
+            title = stringResource(R.string.mini_programs_category_delete),
+            onDismiss = { deleteCategoryFor = null },
+            footer = {
+                com.jhaiian.clint.ui.ClintDialogActionFooter(
+                    onCancel = { deleteCategoryFor = null },
+                    positiveLabel = stringResource(R.string.mini_programs_delete),
+                    onPositive = {
+                        val wasSelected = currentCategory()?.value ==
+                            deletingCategory.value
+                        if (customCategories.any { it.value == deletingCategory.value }) {
+                            customCategories = customCategories
+                                .filter { it.value != deletingCategory.value }
+                            MiniProgramCategoryPrefs.setCustomCategories(
+                                context, program.id, customCategories
+                            )
+                        } else {
+                            hiddenValues = hiddenValues + deletingCategory.value
+                            MiniProgramCategoryPrefs.setHiddenValues(
+                                context, program.id, hiddenValues
+                            )
+                        }
+                        if (pinnedValues.contains(deletingCategory.value)) {
+                            pinnedValues = pinnedValues - deletingCategory.value
+                            MiniProgramCategoryPrefs.setPinned(
+                                context, program.id, pinnedValues
+                            )
+                        }
+                        deleteCategoryFor = null
+                        if (selectedCategory >= orderedCategories.size - 1) {
+                            selectedCategory = maxOf(0, orderedCategories.size - 2)
+                        }
+                        if (wasSelected) load(reset = true)
+                    }
+                )
+            }
+        ) {
+            Text(
+                text = stringResource(
+                    R.string.mini_programs_category_delete_confirm,
+                    deletingCategory.name
+                ),
+                color = colors.onSurface,
+                fontSize = 14.sp,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            )
         }
     }
 
@@ -732,6 +899,16 @@ internal fun MiniProgramRunnerScreen(
                                     .putBoolean("show_desc_${program?.id}", showDesc)
                                     .apply()
                                 menuOpen = false
+                            }
+                            ListMenuItem(
+                                Icons.Filled.Add,
+                                stringResource(R.string.mini_programs_category_add),
+                                checked = false
+                            ) {
+                                menuOpen = false
+                                newCategoryName = ""
+                                newCategoryValue = ""
+                                showAddCategory = true
                             }
                         }
                     }
