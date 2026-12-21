@@ -24,7 +24,7 @@ internal object MiniProgramXPath {
         require(exp.length <= MAX_EXPRESSION_LENGTH) { "XPath 表达式太长" }
 
         val jsoupDocument = MiniProgramSelectors.parseDocument(html, baseUrl)
-        val dom = W3CDom().fromJsoup(jsoupDocument)
+        val dom = W3CDom().namespaceAware(false).fromJsoup(jsoupDocument)
         val xpath = XPathFactory.newInstance().newXPath()
 
         // Node-set expressions are the normal XPath path. If the expression

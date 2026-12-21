@@ -189,7 +189,9 @@ internal fun miniProgramTabUrl(programId: String): String =
 
 internal fun miniProgramIdFromUrl(url: String?): String? {
     if (url.isNullOrEmpty()) return null
-    val path = runCatching { Uri.parse(url).path.orEmpty() }.getOrDefault("")
+    val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return null
+    if (uri.scheme != "https" || uri.host != "appassets.androidplatform.net") return null
+    val path = uri.path.orEmpty()
     if (!path.startsWith(MINI_PROGRAM_TAB_PATH)) return null
     return path.removePrefix(MINI_PROGRAM_TAB_PATH)
         .substringBefore('/').takeIf { it.isNotEmpty() }
@@ -510,7 +512,7 @@ internal fun MiniProgramRunnerScreen(
                     endReached = !request.hasPaging || fetched.isEmpty()
                 } else {
                     val known = items.mapTo(HashSet()) { it.url + it.title }
-                    val fresh = fetched.filter { (it.url + it.title) !in known }
+                    val fresh = fetched.distinctBy { it.url + it.title }.filter { (it.url + it.title) !in known }
                     items = items + fresh
                     page = requestPage
                     if (fresh.isEmpty()) endReached = true
@@ -588,7 +590,7 @@ internal fun MiniProgramRunnerScreen(
                 val fetched = fetchPage(request, target)
                 if (requestGeneration != generation) return@launch
                 val known = items.mapTo(HashSet()) { it.url + it.title }
-                val fresh = fetched.filter { (it.url + it.title) !in known }
+                val fresh = fetched.distinctBy { it.url + it.title }.filter { (it.url + it.title) !in known }
                 if (fresh.isNotEmpty()) {
                     val firstVisible = gridState.firstVisibleItemIndex
                     val firstOffset = gridState.firstVisibleItemScrollOffset

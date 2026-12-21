@@ -377,6 +377,7 @@ open class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActi
         IncognitoNotification.closeTabsHandler = closeIncognitoTabsHandler
         if (savedInstanceState == null && !isEngineRestart) ProfileWiper.purgeTemporary(this, synchronous = true)
         val refreshLinkTarget = RefreshLinkTarget.from(intent)
+        val openMiniProgramId = intent.getStringExtra(EXTRA_OPEN_MINI_PROGRAM_ID)
         val shortcutId = intent.getStringExtra(EXTRA_SHORTCUT_ID)
         val searchAction = searchActionFrom(intent)
         applyShortcutFrameless(shortcutId)
@@ -414,7 +415,7 @@ open class MainActivity : ClintActivity(), OverlayHostActivity, SnackbarHostActi
                 }
             }
         }
-        intent.getStringExtra(EXTRA_OPEN_MINI_PROGRAM_ID)?.let { openMiniProgramTab(it) }
+        openMiniProgramId?.let { openMiniProgramTab(it) }
         searchAction?.let(::runSearchAction)
         setupBackPressedDispatcher()
     }

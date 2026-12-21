@@ -112,6 +112,8 @@ class MiniProgramJsRuntime(
             }
             val value = rhino.evaluateString(scope, script, program.name, 1, null)
             if (value is String) lastValue = value
+        } catch (e: StackOverflowError) {
+            throw IllegalStateException("规则递归太深了")
         } catch (e: RhinoException) {
             throw IllegalStateException(
                 "规则运行出错：${e.details() ?: e.message}（第 ${e.lineNumber()} 行）"
@@ -742,13 +744,11 @@ class MiniProgramJsRuntime(
             "java.util.HashSet",
             "java.util.LinkedHashMap",
             "java.util.LinkedHashSet",
-            "java.util.Locale",
-            "java.util.Objects",
+                        "java.util.Objects",
             "java.util.Optional",
             "java.util.Random",
             "java.util.StringTokenizer",
-            "java.util.TimeZone",
-            "java.util.UUID",
+                        "java.util.UUID",
             "java.util.concurrent.TimeUnit",
             "java.util.regex.Matcher",
             "java.util.regex.Pattern"
@@ -766,6 +766,7 @@ class MiniProgramJsRuntime(
                 cx.languageVersion = org.mozilla.javascript.Context.VERSION_ES6
                 cx.setClassShutter(classShutter)
                 cx.instructionObserverThreshold = 10_000
+                cx.maximumInterpreterStackDepth = 500
                 return cx
             }
 
@@ -775,7 +776,7 @@ class MiniProgramJsRuntime(
             ) {
                 val limit = deadline.get() ?: return
                 if (System.currentTimeMillis() > limit) {
-                    throw IllegalStateException("规则运行超时了")
+                    throw object : Error("规则运行超时了") {}
                 }
             }
         }

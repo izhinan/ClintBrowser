@@ -309,6 +309,15 @@ internal object MiniProgramHttp {
         require(uri != null && (uri.scheme == "http" || uri.scheme == "https")) {
             "只允许请求 http/https 地址"
         }
+        // Block SSRF into loopback / private networks.
+        val host = uri.host ?: throw IllegalStateException("地址不对")
+        val addresses = runCatching {
+            java.net.InetAddress.getAllByName(host).toList()
+        }.getOrDefault(emptyList())
+        require(addresses.isNotEmpty() && addresses.none {
+            it.isLoopbackAddress || it.isSiteLocalAddress ||
+                it.isLinkLocalAddress || it.isAnyLocalAddress
+        }) { "不允许请求局域网地址" }
         val builder = Request.Builder()
             .url(url)
             .header("User-Agent", userAgent ?: MOBILE_USER_AGENT)
@@ -347,7 +356,7 @@ internal object MiniProgramHttp {
     }
 
     /** Streams the body and aborts as soon as it exceeds the size cap. */
-    private fun readLimited(stream: java.io.InputStream): ByteArray {
+    fun readLimited(stream: java.io.InputStream, maxBytes: Long = MAX_BYTES): ByteArray {
         val output = java.io.ByteArrayOutputStream()
         val buffer = ByteArray(64 * 1024)
         var total = 0L
@@ -356,7 +365,7 @@ internal object MiniProgramHttp {
                 val read = input.read(buffer)
                 if (read < 0) break
                 total += read
-                require(total <= MAX_BYTES) { "网站返回的内容太大了" }
+                require(total <= maxBytes) { "网站返回的内容太大了" }
                 output.write(buffer, 0, read)
             }
         }

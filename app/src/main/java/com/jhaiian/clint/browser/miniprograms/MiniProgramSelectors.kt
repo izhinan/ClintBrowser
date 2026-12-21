@@ -78,8 +78,11 @@ internal object MiniProgramSelectors {
     /** Resolves [raw] against [baseUrl] and drops 海阔 `@option=` suffixes. */
     fun cleanUrl(raw: String, baseUrl: String): String {
         var value = raw.trim()
-        val at = value.indexOf('@')
-        if (at > 0 && value.substring(at).contains('=')) value = value.substring(0, at)
+        // Drop known 海阔 options but keep @lazyRule= for click-time parsing.
+        listOf("@Headers=", "@header=").forEach { option ->
+            val at = value.indexOf(option, ignoreCase = true)
+            if (at > 0) value = value.substring(0, at)
+        }
         value = value.substringBefore(' ').trim()
         if (value.isEmpty()) return ""
         if (value.startsWith("//")) return "https:$value"
