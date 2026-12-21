@@ -192,7 +192,8 @@ internal object MiniProgramListCache {
         val categoryValue: String?,
         val scrollIndex: Int,
         val scrollOffset: Int,
-        val searchKeyword: String?
+        val searchKeyword: String?,
+        val defaultValue: String? = null
     )
 
     val uiStates = mutableMapOf<String, UiState>()
@@ -396,8 +397,15 @@ internal fun MiniProgramRunnerScreen(
         pinned + all.filter { category -> pinned.none { it.value == category.value } }
     }
     var selectedCategory by remember(program?.id) {
-        val defaultValue = savedUiState?.categoryValue ?: program?.let {
+        val currentDefault = program?.let {
             MiniProgramCategoryPrefs.defaultValue(context, it.id)
+        }
+        val defaultValue = if (savedUiState != null &&
+            savedUiState.defaultValue == currentDefault
+        ) {
+            savedUiState.categoryValue
+        } else {
+            currentDefault
         }
         val index = orderedCategories.indexOfFirst { it.value == defaultValue }
         mutableIntStateOf(if (index >= 0) index else 0)
@@ -708,7 +716,9 @@ internal fun MiniProgramRunnerScreen(
                     categoryValue = currentCategory()?.value,
                     scrollIndex = index,
                     scrollOffset = offset,
-                    searchKeyword = searchKeyword
+                    searchKeyword = searchKeyword,
+                    defaultValue = MiniProgramCategoryPrefs
+                        .defaultValue(context, current.id)
                 )
         }
     }
