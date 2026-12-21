@@ -391,6 +391,7 @@ internal fun MiniProgramRunnerScreen(
     var loadingPrevious by remember { mutableStateOf(false) }
     var showJumpPage by remember { mutableStateOf(false) }
     var jumpPageInput by remember { mutableStateOf("") }
+    var jumpCategory by remember { mutableStateOf<MiniProgramCategory?>(null) }
     var loading by remember { mutableStateOf(rule != null) }
     var refreshing by remember { mutableStateOf(false) }
     var endReached by remember { mutableStateOf(false) }
@@ -536,9 +537,15 @@ internal fun MiniProgramRunnerScreen(
         }
     }
 
-    fun jumpToPage(target: Int) {
+    fun jumpToPage(target: Int, category: MiniProgramCategory? = null) {
         if (program == null || rule == null || target < 1) return
-        val request = currentRequestContext()
+        val baseRequest = currentRequestContext()
+        val request = if (category != null && baseRequest.keyword == null) {
+            baseRequest.copy(
+                key = "${program.id}|cat|${category.value}",
+                category = category
+            )
+        } else baseRequest
         val requestGeneration = ++generation
         loading = true
         error = null
@@ -836,6 +843,7 @@ internal fun MiniProgramRunnerScreen(
                 checked = false
             ) {
                 categoryMenuFor = null
+                jumpCategory = menuCategory
                 jumpPageInput = ""
                 showJumpPage = true
             }
@@ -860,7 +868,16 @@ internal fun MiniProgramRunnerScreen(
                     onPositive = {
                         val target = jumpPageInput.trim().toIntOrNull()
                         showJumpPage = false
-                        if (target != null && target >= 1) jumpToPage(target)
+                        if (target != null && target >= 1) {
+                            val targetCategory = jumpCategory
+                            if (targetCategory != null) {
+                                val index = orderedCategories.indexOfFirst {
+                                    it.value == targetCategory.value
+                                }
+                                if (index >= 0) selectedCategory = index
+                            }
+                            jumpToPage(target, jumpCategory)
+                        }
                     },
                     positiveEnabled = (jumpPageInput.trim().toIntOrNull() ?: 0) >= 1
                 )

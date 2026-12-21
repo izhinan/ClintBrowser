@@ -121,6 +121,6 @@ fun ListMenuItem(
                 )
             }
         } else null,
-        onClick = onClick
+        onClick = if (onLongClick != null) ({}) else onClick
     )
 }
