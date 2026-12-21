@@ -9,7 +9,8 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.SwapVert
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuItem
@@ -102,7 +103,9 @@ fun ListMenuItem(
     val colors = LocalClintColors.current
     DropdownMenuItem(
         modifier = if (onLongClick != null) {
-            Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            Modifier.pointerInput(onLongClick) {
+                detectTapGestures(onLongPress = { onLongClick() })
+            }
         } else {
             Modifier
         },
@@ -121,6 +124,6 @@ fun ListMenuItem(
                 )
             }
         } else null,
-        onClick = if (onLongClick != null) ({}) else onClick
+        onClick = onClick
     )
 }
