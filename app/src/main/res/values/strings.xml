@@ -2353,6 +2353,8 @@
     <string name="mini_programs_show_desc">显示简介</string>
     <string name="mini_programs_category_add">添加分类</string>
     <string name="mini_programs_category_edit">编辑分类</string>
+    <string name="mini_programs_jump_page">转到页码</string>
+    <string name="mini_programs_page_number">页码</string>
     <string name="mini_programs_category_name">分类名称</string>
     <string name="mini_programs_category_value">分类值</string>
     <string name="mini_programs_category_delete">删除分类</string>

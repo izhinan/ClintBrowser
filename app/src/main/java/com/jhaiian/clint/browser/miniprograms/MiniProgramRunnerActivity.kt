@@ -53,6 +53,7 @@ import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Numbers
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Add
@@ -173,7 +174,8 @@ private object MiniProgramListCache {
     data class Entry(
         val items: List<MiniProgramItem>,
         val page: Int,
-        val endReached: Boolean
+        val endReached: Boolean,
+        val firstPage: Int = 1
     )
 
     val entries = mutableMapOf<String, Entry>()
@@ -385,6 +387,10 @@ internal fun MiniProgramRunnerScreen(
     }
     var items by remember { mutableStateOf<List<MiniProgramItem>>(emptyList()) }
     var page by remember { mutableIntStateOf(1) }
+    var firstPage by remember { mutableIntStateOf(1) }
+    var loadingPrevious by remember { mutableStateOf(false) }
+    var showJumpPage by remember { mutableStateOf(false) }
+    var jumpPageInput by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(rule != null) }
     var refreshing by remember { mutableStateOf(false) }
     var endReached by remember { mutableStateOf(false) }
@@ -468,6 +474,7 @@ internal fun MiniProgramRunnerScreen(
                 generation++
                 items = cached.items
                 page = cached.page
+                firstPage = cached.firstPage
                 endReached = cached.endReached
                 error = null
                 loading = false
@@ -498,6 +505,7 @@ internal fun MiniProgramRunnerScreen(
                 if (reset) {
                     items = fetched.distinctBy { it.url + it.title }
                     page = 1
+                    firstPage = 1
                     endReached = !request.hasPaging || fetched.isEmpty()
                 } else {
                     val known = items.mapTo(HashSet()) { it.url + it.title }
@@ -507,7 +515,7 @@ internal fun MiniProgramRunnerScreen(
                     if (fresh.isEmpty()) endReached = true
                 }
                 MiniProgramListCache.entries[key] =
-                    MiniProgramListCache.Entry(items, page, endReached)
+                    MiniProgramListCache.Entry(items, page, endReached, firstPage)
                 if (!endReached) prefetchNext(request, page)
             } catch (e: CancellationException) {
                 throw e
@@ -528,8 +536,89 @@ internal fun MiniProgramRunnerScreen(
         }
     }
 
+    fun jumpToPage(target: Int) {
+        if (program == null || rule == null || target < 1) return
+        val request = currentRequestContext()
+        val requestGeneration = ++generation
+        loading = true
+        error = null
+        items = emptyList()
+        scope.launch {
+            try {
+                val fetched = fetchPage(request, target)
+                if (requestGeneration != generation) return@launch
+                items = fetched.distinctBy { it.url + it.title }
+                page = target
+                firstPage = target
+                endReached = !request.hasPaging || fetched.isEmpty()
+                if (fetched.isEmpty()) error = "这一页没有内容"
+                MiniProgramListCache.entries[request.key] =
+                    MiniProgramListCache.Entry(items, page, endReached, firstPage)
+                gridState.scrollToItem(0)
+                if (!endReached) prefetchNext(request, page)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (requestGeneration == generation) {
+                    error = e.message ?: "加载失败"
+                }
+            } finally {
+                if (requestGeneration == generation) loading = false
+            }
+        }
+    }
+
+    fun loadPrevious() {
+        if (program == null || rule == null) return
+        if (loading || loadingPrevious || firstPage <= 1) return
+        val request = currentRequestContext()
+        if (!request.hasPaging) return
+        val target = firstPage - 1
+        val requestGeneration = generation
+        loadingPrevious = true
+        scope.launch {
+            try {
+                val fetched = fetchPage(request, target)
+                if (requestGeneration != generation) return@launch
+                val known = items.mapTo(HashSet()) { it.url + it.title }
+                val fresh = fetched.filter { (it.url + it.title) !in known }
+                if (fresh.isNotEmpty()) {
+                    val firstVisible = gridState.firstVisibleItemIndex
+                    val firstOffset = gridState.firstVisibleItemScrollOffset
+                    items = fresh + items
+                    firstPage = target
+                    gridState.scrollToItem(firstVisible + fresh.size, firstOffset)
+                    MiniProgramListCache.entries[request.key] =
+                        MiniProgramListCache.Entry(items, page, endReached, firstPage)
+                } else {
+                    firstPage = target
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Keep current list; user can scroll up to retry.
+            } finally {
+                loadingPrevious = false
+            }
+        }
+    }
+
     LaunchedEffect(rule) {
         if (rule != null) load(reset = true)
+    }
+
+    // Load the previous page when the user scrolls back to the top after
+    // having scrolled down (armed only after leaving the top, so jumping
+    // to a page does not immediately pull the previous one).
+    LaunchedEffect(gridState, firstPage, loading) {
+        var armed = false
+        snapshotFlow { gridState.firstVisibleItemIndex }.collect { firstVisible ->
+            if (firstVisible > 6) armed = true
+            if (armed && firstVisible <= 2 && firstPage > 1 && !loading) {
+                armed = false
+                loadPrevious()
+            }
+        }
     }
 
 
@@ -742,6 +831,15 @@ internal fun MiniProgramRunnerScreen(
                 ).show()
             }
             ListMenuItem(
+                Icons.Filled.Numbers,
+                stringResource(R.string.mini_programs_jump_page),
+                checked = false
+            ) {
+                categoryMenuFor = null
+                jumpPageInput = ""
+                showJumpPage = true
+            }
+            ListMenuItem(
                 Icons.Filled.Delete,
                 stringResource(R.string.mini_programs_category_delete),
                 checked = false
@@ -749,6 +847,35 @@ internal fun MiniProgramRunnerScreen(
                 categoryMenuFor = null
                 deleteCategoryFor = menuCategory
             }
+        }
+    }
+
+    if (showJumpPage && program != null) {
+        com.jhaiian.clint.ui.ClintDialog(
+            title = stringResource(R.string.mini_programs_jump_page),
+            onDismiss = { showJumpPage = false },
+            footer = {
+                com.jhaiian.clint.ui.ClintDialogActionFooter(
+                    onCancel = { showJumpPage = false },
+                    onPositive = {
+                        val target = jumpPageInput.trim().toIntOrNull()
+                        showJumpPage = false
+                        if (target != null && target >= 1) jumpToPage(target)
+                    },
+                    positiveEnabled = (jumpPageInput.trim().toIntOrNull() ?: 0) >= 1
+                )
+            }
+        ) {
+            com.jhaiian.clint.ui.ClintOutlinedTextField(
+                value = jumpPageInput,
+                onValueChange = { value ->
+                    jumpPageInput = value.filter { it.isDigit() }
+                },
+                modifier = Modifier.fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                label = { Text(stringResource(R.string.mini_programs_page_number)) },
+                singleLine = true
+            )
         }
     }
 
