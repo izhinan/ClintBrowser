@@ -310,8 +310,10 @@ internal fun MiniProgramRunnerScreen(
     }
     val pullState = rememberPullToRefreshState()
 
-    val ruleResult = remember(program?.id) {
-        program?.let { runCatching { MiniProgramRule.parse(it.source) } }
+    var ruleSource by remember(program?.id) { mutableStateOf(program?.source.orEmpty()) }
+    val ruleResult = remember(ruleSource) {
+        if (ruleSource.isBlank()) null
+        else runCatching { MiniProgramRule.parse(ruleSource) }
     }
     val rule = ruleResult?.getOrNull()
 
@@ -323,25 +325,12 @@ internal fun MiniProgramRunnerScreen(
                 ?: emptyList()
         )
     }
-    var customCategories by remember(program?.id) {
-        mutableStateOf(
-            program?.let { MiniProgramCategoryPrefs.customCategories(context, it.id) }
-                ?: emptyList()
-        )
-    }
-    var hiddenValues by remember(program?.id) {
-        mutableStateOf(
-            program?.let { MiniProgramCategoryPrefs.hiddenValues(context, it.id) }
-                ?: emptyList()
-        )
-    }
     var showAddCategory by remember { mutableStateOf(false) }
     var newCategoryName by remember { mutableStateOf("") }
     var newCategoryValue by remember { mutableStateOf("") }
     var deleteCategoryFor by remember { mutableStateOf<MiniProgramCategory?>(null) }
-    val orderedCategories = remember(rule, pinnedValues, customCategories, hiddenValues) {
-        val all = ((rule?.categories ?: emptyList()) + customCategories)
-            .filter { it.value !in hiddenValues }
+    val orderedCategories = remember(rule, pinnedValues) {
+        val all = rule?.categories ?: emptyList()
         val pinned = pinnedValues.mapNotNull { value ->
             all.firstOrNull { it.value == value }
         }
@@ -622,6 +611,18 @@ internal fun MiniProgramRunnerScreen(
         }
     }
 
+    fun saveCategories(categories: List<MiniProgramCategory>) {
+        val current = program ?: return
+        val updated = runCatching {
+            val json = org.json.JSONObject(ruleSource)
+            json.put("class_name", categories.joinToString("&") { it.name })
+            json.put("class_url", categories.joinToString("&") { it.value })
+            json.toString()
+        }.getOrNull() ?: return
+        MiniProgramStore(context).update(current.id, current.name, updated)
+        ruleSource = updated
+    }
+
     @Composable
     fun CategoryLongPressMenu(menuCategory: MiniProgramCategory) {
         if (categoryMenuFor?.value != menuCategory.value) return
@@ -673,8 +674,7 @@ internal fun MiniProgramRunnerScreen(
                 }
                 MiniProgramCategoryPrefs.setPinned(context, program.id, pinnedValues)
                 val newOrder = run {
-                    val all = (rule.categories + customCategories)
-                        .filter { it.value !in hiddenValues }
+                    val all = rule.categories
                     val pinned = pinnedValues.mapNotNull { value ->
                         all.firstOrNull { it.value == value }
                     }
@@ -730,10 +730,7 @@ internal fun MiniProgramRunnerScreen(
                             newCategoryName.trim(),
                             newCategoryValue.trim()
                         )
-                        customCategories = customCategories + category
-                        MiniProgramCategoryPrefs.setCustomCategories(
-                            context, program.id, customCategories
-                        )
+                        saveCategories((rule?.categories ?: emptyList()) + category)
                         showAddCategory = false
                     },
                     positiveEnabled = newCategoryName.isNotBlank() &&
@@ -772,18 +769,10 @@ internal fun MiniProgramRunnerScreen(
                     onPositive = {
                         val wasSelected = currentCategory()?.value ==
                             deletingCategory.value
-                        if (customCategories.any { it.value == deletingCategory.value }) {
-                            customCategories = customCategories
+                        saveCategories(
+                            (rule?.categories ?: emptyList())
                                 .filter { it.value != deletingCategory.value }
-                            MiniProgramCategoryPrefs.setCustomCategories(
-                                context, program.id, customCategories
-                            )
-                        } else {
-                            hiddenValues = hiddenValues + deletingCategory.value
-                            MiniProgramCategoryPrefs.setHiddenValues(
-                                context, program.id, hiddenValues
-                            )
-                        }
+                        )
                         if (pinnedValues.contains(deletingCategory.value)) {
                             pinnedValues = pinnedValues - deletingCategory.value
                             MiniProgramCategoryPrefs.setPinned(
