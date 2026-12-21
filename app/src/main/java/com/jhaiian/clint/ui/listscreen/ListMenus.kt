@@ -8,6 +8,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.SwapVert
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuItem
@@ -88,10 +90,22 @@ fun SelectionOptionsMenu(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ListMenuItem(icon: ImageVector, label: String, checked: Boolean, onClick: () -> Unit) {
+fun ListMenuItem(
+    icon: ImageVector,
+    label: String,
+    checked: Boolean,
+    onLongClick: (() -> Unit)? = null,
+    onClick: () -> Unit
+) {
     val colors = LocalClintColors.current
     DropdownMenuItem(
+        modifier = if (onLongClick != null) {
+            Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+        } else {
+            Modifier
+        },
         text = { Text(label, color = colors.popupText, fontSize = 14.sp) },
         leadingIcon = {
             Icon(
