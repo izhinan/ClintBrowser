@@ -296,11 +296,15 @@ internal fun MiniProgramRunnerScreen(
             "clint_mini_program_display", android.content.Context.MODE_PRIVATE
         )
     }
-    var titleMaxLines by remember {
-        mutableIntStateOf(displayPrefs.getInt("title_max_lines", 2))
+    var titleMaxLines by remember(program?.id) {
+        mutableIntStateOf(
+            displayPrefs.getInt("title_max_lines_${program?.id}", 1)
+        )
     }
-    var showDesc by remember {
-        mutableStateOf(displayPrefs.getBoolean("show_desc", true))
+    var showDesc by remember(program?.id) {
+        mutableStateOf(
+            displayPrefs.getBoolean("show_desc_${program?.id}", true)
+        )
     }
     var items by remember { mutableStateOf<List<MiniProgramItem>>(emptyList()) }
     var page by remember { mutableIntStateOf(1) }
@@ -706,20 +710,16 @@ internal fun MiniProgramRunnerScreen(
                         ) {
                             ListMenuItem(
                                 Icons.Filled.Title,
-                                stringResource(R.string.mini_programs_title_one_line),
-                                checked = titleMaxLines == 1
-                            ) {
-                                titleMaxLines = 1
-                                displayPrefs.edit().putInt("title_max_lines", 1).apply()
-                                menuOpen = false
-                            }
-                            ListMenuItem(
-                                Icons.Filled.Title,
                                 stringResource(R.string.mini_programs_title_two_lines),
                                 checked = titleMaxLines == 2
                             ) {
-                                titleMaxLines = 2
-                                displayPrefs.edit().putInt("title_max_lines", 2).apply()
+                                titleMaxLines = if (titleMaxLines == 2) 1 else 2
+                                displayPrefs.edit()
+                                    .putInt(
+                                        "title_max_lines_${program?.id}",
+                                        titleMaxLines
+                                    )
+                                    .apply()
                                 menuOpen = false
                             }
                             ListMenuItem(
@@ -728,7 +728,9 @@ internal fun MiniProgramRunnerScreen(
                                 checked = showDesc
                             ) {
                                 showDesc = !showDesc
-                                displayPrefs.edit().putBoolean("show_desc", showDesc).apply()
+                                displayPrefs.edit()
+                                    .putBoolean("show_desc_${program?.id}", showDesc)
+                                    .apply()
                                 menuOpen = false
                             }
                         }
