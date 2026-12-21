@@ -1295,6 +1295,21 @@ internal fun MiniProgramRunnerScreen(
                                 )
                             }
                         }
+                        IconButton(onClick = {
+                            if (firstPage > 1) {
+                                jumpToPage(1)
+                            } else {
+                                scope.launch { gridState.animateScrollToItem(0) }
+                            }
+                        }) {
+                            Icon(
+                                Icons.Filled.ArrowUpward,
+                                contentDescription = stringResource(
+                                    R.string.mini_programs_back_to_top
+                                ),
+                                tint = colors.iconTint
+                            )
+                        }
                     }
                     Box {
                         IconButton(onClick = { menuOpen = true }) {
@@ -1549,41 +1564,6 @@ internal fun MiniProgramRunnerScreen(
                                 .padding(top = 12.dp)
                                 .size(24.dp)
                         )
-                    }
-                    val backToTopAlpha by animateFloatAsState(
-                        targetValue = if (showBackToTop) 1f else 0f,
-                        label = "backToTopAlpha"
-                    )
-                    if (backToTopAlpha > 0f) {
-                        FloatingActionButton(
-                            onClick = {
-                                if (showBackToTop) {
-                                    if (firstPage > 1) {
-                                        jumpToPage(1)
-                                    } else {
-                                        scope.launch { gridState.animateScrollToItem(0) }
-                                    }
-                                }
-                            },
-                            containerColor = colors.buttonBackground,
-                            contentColor = colors.buttonIconTint,
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .navigationBarsPadding()
-                                .padding(end = 20.dp, bottom = 24.dp)
-                                .graphicsLayer {
-                                    alpha = backToTopAlpha
-                                    scaleX = 0.8f + 0.2f * backToTopAlpha
-                                    scaleY = 0.8f + 0.2f * backToTopAlpha
-                                }
-                        ) {
-                            Icon(
-                                Icons.Filled.ArrowUpward,
-                                contentDescription = stringResource(
-                                    R.string.mini_programs_back_to_top
-                                )
-                            )
-                        }
                     }
                 }
             }
