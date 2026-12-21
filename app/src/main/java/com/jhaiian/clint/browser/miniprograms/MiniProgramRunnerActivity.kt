@@ -170,7 +170,13 @@ class MiniProgramRunnerActivity : ComponentActivity() {
  * In-memory list cache: survives leaving the runner while the process lives,
  * cleared with the process. Pull-to-refresh bypasses it.
  */
-private object MiniProgramListCache {
+internal object MiniProgramListCache {
+    fun clearProgram(programId: String) {
+        uiStates.remove(programId)
+        entries.keys.removeAll { it.startsWith("$programId|") }
+        prefetched.keys.removeAll { it.startsWith("$programId|") }
+    }
+
     data class Entry(
         val items: List<MiniProgramItem>,
         val page: Int,
@@ -1201,7 +1207,10 @@ internal fun MiniProgramRunnerScreen(
                     Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = onExit) {
+                    IconButton(onClick = {
+                        program?.let { MiniProgramListCache.clearProgram(it.id) }
+                        onExit()
+                    }) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.back),
