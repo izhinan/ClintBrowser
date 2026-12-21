@@ -49,6 +49,8 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Subject
+import androidx.compose.material.icons.filled.Title
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Share
@@ -289,6 +291,17 @@ internal fun MiniProgramRunnerScreen(
         mutableIntStateOf(if (index >= 0) index else 0)
     }
     var categoryMenuFor by remember { mutableStateOf<MiniProgramCategory?>(null) }
+    val displayPrefs = remember(context) {
+        context.getSharedPreferences(
+            "clint_mini_program_display", android.content.Context.MODE_PRIVATE
+        )
+    }
+    var titleMaxLines by remember {
+        mutableIntStateOf(displayPrefs.getInt("title_max_lines", 2))
+    }
+    var showDesc by remember {
+        mutableStateOf(displayPrefs.getBoolean("show_desc", true))
+    }
     var items by remember { mutableStateOf<List<MiniProgramItem>>(emptyList()) }
     var page by remember { mutableIntStateOf(1) }
     var loading by remember { mutableStateOf(rule != null) }
@@ -691,16 +704,33 @@ internal fun MiniProgramRunnerScreen(
                             expanded = menuOpen,
                             onDismissRequest = { menuOpen = false }
                         ) {
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        stringResource(R.string.mini_programs_run_menu_placeholder),
-                                        color = colors.secondaryText
-                                    )
-                                },
-                                onClick = { menuOpen = false },
-                                enabled = false
-                            )
+                            ListMenuItem(
+                                Icons.Filled.Title,
+                                stringResource(R.string.mini_programs_title_one_line),
+                                checked = titleMaxLines == 1
+                            ) {
+                                titleMaxLines = 1
+                                displayPrefs.edit().putInt("title_max_lines", 1).apply()
+                                menuOpen = false
+                            }
+                            ListMenuItem(
+                                Icons.Filled.Title,
+                                stringResource(R.string.mini_programs_title_two_lines),
+                                checked = titleMaxLines == 2
+                            ) {
+                                titleMaxLines = 2
+                                displayPrefs.edit().putInt("title_max_lines", 2).apply()
+                                menuOpen = false
+                            }
+                            ListMenuItem(
+                                Icons.Filled.Subject,
+                                stringResource(R.string.mini_programs_show_desc),
+                                checked = showDesc
+                            ) {
+                                showDesc = !showDesc
+                                displayPrefs.edit().putBoolean("show_desc", showDesc).apply()
+                                menuOpen = false
+                            }
                         }
                     }
                 }
@@ -869,7 +899,9 @@ internal fun MiniProgramRunnerScreen(
                                     onClick = { openItem(item) },
                                     onOpenInNewTab = { openItem(item, forceNewTab = true) },
                                     onCopyLink = { copyItemLink(item) },
-                                    onShare = { shareItem(item) }
+                                    onShare = { shareItem(item) },
+                                    titleMaxLines = titleMaxLines,
+                                    showDesc = showDesc
                                 )
                             }
                             if (loading && items.isNotEmpty()) {
@@ -952,7 +984,9 @@ private fun MiniProgramCard(
     onClick: () -> Unit,
     onOpenInNewTab: () -> Unit,
     onCopyLink: () -> Unit,
-    onShare: () -> Unit
+    onShare: () -> Unit,
+    titleMaxLines: Int,
+    showDesc: Boolean
 ) {
     val colors = LocalClintColors.current
     var menuOpen by remember { mutableStateOf(false) }
@@ -997,11 +1031,11 @@ private fun MiniProgramCard(
             fontSize = 13.sp,
             lineHeight = 16.sp,
             softWrap = true,
-            maxLines = 2,
+            maxLines = titleMaxLines,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth().heightIn(min = 18.dp)
         )
-        if (item.desc.isNotBlank() && item.desc != item.title) {
+        if (showDesc && item.desc.isNotBlank() && item.desc != item.title) {
             Spacer(Modifier.height(2.dp))
             Text(
                 text = item.desc,

@@ -2348,6 +2348,9 @@
     <string name="mini_programs_back_to_top">回到顶部</string>
     <string name="mini_programs_category_set_default">设为默认分类</string>
     <string name="mini_programs_category_clear_default">取消默认分类</string>
+    <string name="mini_programs_title_one_line">标题一行</string>
+    <string name="mini_programs_title_two_lines">标题两行</string>
+    <string name="mini_programs_show_desc">显示简介</string>
     <string name="mini_programs_category_pin">置顶分类</string>
     <string name="mini_programs_category_unpin">取消置顶</string>
     <string name="mini_programs_search_site_hint">搜索本站</string>
