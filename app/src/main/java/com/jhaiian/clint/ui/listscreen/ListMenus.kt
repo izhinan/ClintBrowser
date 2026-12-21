@@ -9,7 +9,9 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.SwapVert
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForLongPressOrCancellation
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -104,7 +106,19 @@ fun ListMenuItem(
     DropdownMenuItem(
         modifier = if (onLongClick != null) {
             Modifier.pointerInput(onLongClick) {
-                detectTapGestures(onLongPress = { onLongClick() })
+                awaitPointerEventScope {
+                    while (true) {
+                        val down = awaitFirstDown(
+                            requireUnconsumed = false,
+                            pass = PointerEventPass.Initial
+                        )
+                        val longPress = waitForLongPressOrCancellation(down.id)
+                        if (longPress != null) {
+                            longPress.consume()
+                            onLongClick()
+                        }
+                    }
+                }
             }
         } else {
             Modifier
