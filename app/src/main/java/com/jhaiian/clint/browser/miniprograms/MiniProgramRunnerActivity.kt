@@ -995,9 +995,11 @@ private fun MiniProgramCard(
             text = item.title,
             color = colors.onSurface,
             fontSize = 13.sp,
+            lineHeight = 16.sp,
+            softWrap = true,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.heightIn(min = 18.dp)
+            modifier = Modifier.fillMaxWidth().heightIn(min = 18.dp)
         )
         if (item.desc.isNotBlank() && item.desc != item.title) {
             Spacer(Modifier.height(2.dp))
