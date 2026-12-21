@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Numbers
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Subject
@@ -699,7 +700,7 @@ internal fun MiniProgramRunnerScreen(
         snapshotFlow {
             gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset
         }.collect { (index, offset) ->
-            if (!scrollRestored && savedUiState != null && items.isEmpty()) {
+            if (!scrollRestored && savedUiState != null) {
                 return@collect
             }
             MiniProgramListCache.uiStates[current.id] =
@@ -1280,6 +1281,14 @@ internal fun MiniProgramRunnerScreen(
                                     .putInt("title_max_lines_${program?.id}", titleMaxLines)
                                     .apply()
                                 menuOpen = false
+                            }
+                            ListMenuItem(
+                                Icons.Filled.Code,
+                                stringResource(R.string.mini_programs_title_regex),
+                                checked = false
+                            ) {
+                                menuOpen = false
+                                showTitleRegex = true
                             }
                             ListMenuItem(
                                 Icons.Filled.Subject,
