@@ -853,6 +853,8 @@ internal fun MiniProgramRunnerScreen(
                     MiniProgramCategoryPrefs.setDefault(
                         context, program.id, menuCategory.value
                     )
+                    // Next open should start at the new default category.
+                    MiniProgramListCache.uiStates.remove(program.id)
                 }
                 Toast.makeText(
                     context,
