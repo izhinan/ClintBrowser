@@ -835,6 +835,16 @@ internal fun MiniProgramRunnerScreen(
                 showAddCategory = true
             }
             ListMenuItem(
+                Icons.Filled.Numbers,
+                stringResource(R.string.mini_programs_jump_page),
+                checked = false
+            ) {
+                categoryMenuFor = null
+                jumpCategory = menuCategory
+                jumpPageInput = ""
+                showJumpPage = true
+            }
+            ListMenuItem(
                 Icons.Filled.Link,
                 stringResource(R.string.downloads_sheet_copy_link),
                 checked = false
@@ -854,16 +864,6 @@ internal fun MiniProgramRunnerScreen(
                     R.string.address_bar_link_copied,
                     Toast.LENGTH_SHORT
                 ).show()
-            }
-            ListMenuItem(
-                Icons.Filled.Numbers,
-                stringResource(R.string.mini_programs_jump_page),
-                checked = false
-            ) {
-                categoryMenuFor = null
-                jumpCategory = menuCategory
-                jumpPageInput = ""
-                showJumpPage = true
             }
             ListMenuItem(
                 Icons.Filled.Delete,
@@ -1273,8 +1273,11 @@ internal fun MiniProgramRunnerScreen(
                 else -> Box(Modifier.fillMaxSize()) {
                     PullToRefreshBox(
                         isRefreshing = refreshing,
-                        onRefresh = { load(reset = true, isRefresh = true) },
+                        onRefresh = {
+                            if (firstPage == 1) load(reset = true, isRefresh = true)
+                        },
                         state = pullState,
+                        enabled = firstPage == 1,
                         modifier = Modifier.fillMaxSize(),
                         indicator = {
                             PullToRefreshDefaults.Indicator(
@@ -1455,7 +1458,11 @@ internal fun MiniProgramRunnerScreen(
                         FloatingActionButton(
                             onClick = {
                                 if (showBackToTop) {
-                                    scope.launch { gridState.animateScrollToItem(0) }
+                                    if (firstPage > 1) {
+                                        jumpToPage(1)
+                                    } else {
+                                        scope.launch { gridState.animateScrollToItem(0) }
+                                    }
                                 }
                             },
                             containerColor = colors.buttonBackground,
