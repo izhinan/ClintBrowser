@@ -89,6 +89,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
@@ -1030,14 +1031,14 @@ internal fun MiniProgramRunnerScreen(
                                             showTitleRegex = true
                                         }
                                     )
-                                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                                    .height(48.dp).padding(horizontal = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
                                     Icons.Filled.Title,
                                     contentDescription = null,
                                     tint = colors.primary,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(20.dp).alpha(0.85f)
                                 )
                                 Spacer(Modifier.width(12.dp))
                                 Text(
