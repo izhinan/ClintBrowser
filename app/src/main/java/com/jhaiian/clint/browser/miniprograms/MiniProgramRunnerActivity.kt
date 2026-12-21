@@ -452,19 +452,28 @@ internal fun MiniProgramRunnerScreen(
         }
     }
 
-    fun prefetchNext(request: RequestContext, currentPage: Int) {
-        if (!request.hasPaging || program == null) return
-        val nextPage = currentPage + 1
-        val pendingKey = "${request.key}|$nextPage"
+    fun prefetchPage(request: RequestContext, targetPage: Int) {
+        if (!request.hasPaging || program == null || targetPage < 1) return
+        val pendingKey = "${request.key}|$targetPage"
         if (pendingKey in MiniProgramListCache.prefetched) return
         val requestGeneration = generation
         scope.launch {
-            runCatching { fetchPage(request, nextPage) }.onSuccess { fetched ->
+            runCatching { fetchPage(request, targetPage) }.onSuccess { fetched ->
                 if (requestGeneration == generation) {
                     MiniProgramListCache.prefetched[pendingKey] = fetched
                 }
             }
         }
+    }
+
+    fun prefetchNext(request: RequestContext, currentPage: Int) {
+        prefetchPage(request, currentPage + 1)
+    }
+
+    /** Prefetch both neighbours of the loaded range. */
+    fun prefetchAround(request: RequestContext) {
+        if (!endReached) prefetchPage(request, page + 1)
+        if (firstPage > 1) prefetchPage(request, firstPage - 1)
     }
 
     fun load(reset: Boolean, isRefresh: Boolean = false) {
@@ -483,7 +492,7 @@ internal fun MiniProgramRunnerScreen(
                 error = null
                 loading = false
                 refreshing = false
-                if (!cached.endReached) prefetchNext(request, cached.page)
+                prefetchAround(request)
                 return
             }
         }
@@ -522,7 +531,7 @@ internal fun MiniProgramRunnerScreen(
                     MiniProgramListCache.entries[key] =
                         MiniProgramListCache.Entry(items, page, endReached, firstPage)
                 }
-                if (!endReached) prefetchNext(request, page)
+                prefetchAround(request)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -569,7 +578,7 @@ internal fun MiniProgramRunnerScreen(
                         MiniProgramListCache.Entry(items, page, endReached, firstPage)
                 }
                 gridState.scrollToItem(0)
-                if (!endReached) prefetchNext(request, page)
+                prefetchAround(request)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -592,7 +601,8 @@ internal fun MiniProgramRunnerScreen(
         loadingPrevious = true
         scope.launch {
             try {
-                val fetched = fetchPage(request, target)
+                val fetched = MiniProgramListCache.prefetched
+                    .remove("${request.key}|$target") ?: fetchPage(request, target)
                 if (requestGeneration != generation) return@launch
                 val known = items.mapTo(HashSet()) { it.url + it.title }
                 val fresh = fetched.distinctBy { it.url + it.title }.filter { (it.url + it.title) !in known }
@@ -607,6 +617,7 @@ internal fun MiniProgramRunnerScreen(
                 } else {
                     firstPage = target
                 }
+                prefetchAround(request)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
