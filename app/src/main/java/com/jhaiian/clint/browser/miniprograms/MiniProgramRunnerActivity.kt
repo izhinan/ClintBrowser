@@ -1779,8 +1779,10 @@ private object MiniProgramImages {
 @Composable
 private fun rememberMiniProgramImage(url: String, referer: String): ImageBitmap? {
     if (url.isBlank()) return null
-    val bitmap by produceState(MiniProgramImages.cached(url), url) {
-        if (value == null) value = MiniProgramImages.load(url, referer)
+    val cachedBitmap = remember(url) { MiniProgramImages.cached(url) }
+    if (cachedBitmap != null) return cachedBitmap
+    val bitmap by produceState<ImageBitmap?>(null, url) {
+        value = MiniProgramImages.load(url, referer)
     }
     return bitmap
 }
