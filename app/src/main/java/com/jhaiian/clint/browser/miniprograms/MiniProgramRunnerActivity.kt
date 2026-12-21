@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -996,9 +997,10 @@ private fun MiniProgramCard(
             fontSize = 13.sp,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.height(36.dp)
+            modifier = Modifier.heightIn(min = 18.dp)
         )
         if (item.desc.isNotBlank() && item.desc != item.title) {
+            Spacer(Modifier.height(2.dp))
             Text(
                 text = item.desc,
                 color = colors.secondaryText,
