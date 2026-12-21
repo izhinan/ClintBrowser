@@ -180,6 +180,15 @@ private object MiniProgramListCache {
 
     val entries = mutableMapOf<String, Entry>()
     val prefetched = mutableMapOf<String, List<MiniProgramItem>>()
+
+    data class UiState(
+        val categoryValue: String?,
+        val scrollIndex: Int,
+        val scrollOffset: Int,
+        val searchKeyword: String?
+    )
+
+    val uiStates = mutableMapOf<String, UiState>()
 }
 
 internal const val MINI_PROGRAM_TAB_PATH = "/clint/mini-program/"
@@ -278,7 +287,13 @@ internal fun MiniProgramRunnerScreen(
     val colors = LocalClintColors.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val gridState = rememberLazyGridState()
+    val savedUiState = remember(program?.id) {
+        program?.let { MiniProgramListCache.uiStates[it.id] }
+    }
+    val gridState = rememberLazyGridState(
+        initialFirstVisibleItemIndex = savedUiState?.scrollIndex ?: 0,
+        initialFirstVisibleItemScrollOffset = savedUiState?.scrollOffset ?: 0
+    )
     var showBackToTop by remember { mutableStateOf(false) }
     val density = LocalDensity.current
     val backToTopScrollConnection = remember(density) {
@@ -370,7 +385,7 @@ internal fun MiniProgramRunnerScreen(
         pinned + all.filter { category -> pinned.none { it.value == category.value } }
     }
     var selectedCategory by remember(program?.id) {
-        val defaultValue = program?.let {
+        val defaultValue = savedUiState?.categoryValue ?: program?.let {
             MiniProgramCategoryPrefs.defaultValue(context, it.id)
         }
         val index = orderedCategories.indexOfFirst { it.value == defaultValue }
@@ -401,9 +416,9 @@ internal fun MiniProgramRunnerScreen(
         mutableStateOf(ruleResult?.exceptionOrNull()?.message)
     }
     var generation by remember { mutableIntStateOf(0) }
-    var searchMode by remember { mutableStateOf(false) }
-    var searchQuery by remember { mutableStateOf("") }
-    var searchKeyword by remember { mutableStateOf<String?>(null) }
+    var searchMode by remember { mutableStateOf(savedUiState?.searchKeyword != null) }
+    var searchQuery by remember { mutableStateOf(savedUiState?.searchKeyword.orEmpty()) }
+    var searchKeyword by remember { mutableStateOf(savedUiState?.searchKeyword) }
 
     fun currentCategory(): MiniProgramCategory? =
         orderedCategories.getOrNull(selectedCategory)
@@ -630,6 +645,23 @@ internal fun MiniProgramRunnerScreen(
 
     LaunchedEffect(rule) {
         if (rule != null) load(reset = true)
+    }
+
+    // Remember category/scroll/search so switching to an article tab and
+    // back restores the same place instead of resetting.
+    LaunchedEffect(program?.id, selectedCategory, searchKeyword) {
+        val current = program ?: return@LaunchedEffect
+        snapshotFlow {
+            gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset
+        }.collect { (index, offset) ->
+            MiniProgramListCache.uiStates[current.id] =
+                MiniProgramListCache.UiState(
+                    categoryValue = currentCategory()?.value,
+                    scrollIndex = index,
+                    scrollOffset = offset,
+                    searchKeyword = searchKeyword
+                )
+        }
     }
 
     // Load the previous page when the user scrolls back to the top after
